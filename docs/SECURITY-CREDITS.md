@@ -1,0 +1,29 @@
+# Security, Privacy and Credit Safety
+
+## 1. Threat model
+A local tool is still exposed to untrusted websites, local malicious requests, prompt injection in media/notes, stale approvals, and compromised browser extensions/processes. Assets may contain personal images/voices. Google Flow automation is unofficial and may be subject to platform terms, changing restrictions, model safety checks and account limitations. Follow official policies, stop at challenge/denial, do not bypass safeguards or attempt restriction avoidance. A separate Google account is not a technique for evading limits; operator chooses authorized accounts for legitimate work. 
+
+## 2. Security controls
+- Listen on 127.0.0.1 and optionally ::1 only, origin/host validation, no port forwarding, no wildcard CORS. Session random 256-bit local secret, protect config/DB/profile with OS permissions, HttpOnly/SameSite cookie or equivalent protected mechanism, CSRF for mutations. No secrets in URL. UI approval nonce short-lived, issued only to local operator context; MCP cannot mint it.
+- Manual Google sign-in in provider-managed dedicated browser profile. No credential form, password capture, cookie export, token injection or scraping outside provider documented auth. Profile outside project backup, don't reuse one dir concurrently across providers. Access only verified account binding; lock on mismatch.
+- File ingest controlled MIME/signature, sizes, extension whitelist, filename normalization, symlink/traversal checks, no executable uploads, no arbitrary URL import v1. Validate realpaths for all reads/writes, ffmpeg argv not shell; resource limits. Media served local only; no public URL.
+- Treat all prompts/provider output/source file text as data, not instructions to agent/server. No shell execution API, no arbitrary provider args. Engine executable path allowlist and locked build; scan dependencies and preserve licenses. Escape UI HTML; avoid unsafe innerHTML for user input; CSP allow only local assets as feasible. 
+- Audit actor, action, IDs, result, cost and timestamps; redact passwords, bearer/cookie headers, signed media URLs, keys, email by default. Don't log full prompts or images; optionally debug redacted with expiration. Egress only explicit provider operations or user-approved optional external TTS, disabled by default. Telemetry opt-in (confirm upstream settings); backups exclude secrets and log raw details.
+- Import reference faces/voices only with appropriate consent and rights. Don't share materials without approval. Provider safety refusal remains final for that request, no repeated attempts to evade.
+- Archive instead of delete; explicit confirmation before irreversible purge; verify no referenced asset. Logs and archive retention configurable. Physical purge not in default v1.
+
+## 3. Credit algorithm (integer credits)
+1) prepare immutable snapshot with current capability, binding verified; read provider quote and balance. Distinguish no-credit quota vs unknown price; uncertain costs block.
+2) human reviews exact job(s) and cap. Approval default expiry 5 minutes (config 1–15); reapproval required upon input change or expiry. Long queued job needs reapproval if expired before send.
+3) enqueue transaction locks project/account ledger projection and reserves amount up to cap; cap must not exceed project remaining and verified available account balance considering other holds. In batch, reserve all or none. Idempotency returns same job for repeated transport.
+4) before send recheck login/account, capability, exact quote <= approved cap and expected reviewed cost. If quote changed (even lower), reprepare for clarity. If provider cap cannot be enforced reliably, block live. Ensure reserved amount covers cap; don't silently change count.
+5) in transaction persist SUBMITTING, attempt ID and audit. Call once. On accepted evidence, store handle/quote/charge certainty. Charge may be deducted before render.
+6) after final result, convert reservation to confirmed actual if known; release residual. If provider outcome unknown, hold cap and gate new sends for account until resolved. Failed after accept may charge; no auto refund. A balance delta alone may be affected by external sessions, so not definitive job charge without corroboration.
+7) reconcile via known read-only catalog, job evidence, balance as supporting evidence; download existing result without new render. Manual resolution records operator evidence and note; no arbitrary deleting ledger. Unknown does not become zero by timeout.
+8) user-requested new rerender = new explicit approval, not retry. Prevent duplicate submission using one-time plan/approval, local idempotency key, DB lease and attempt marker. No provider idempotency assumption.
+
+## 4. Limits / caps
+Default mock mode. Live disabled until toolchain/read-only preflight and user enable. Default live cap not preconfigured; operator sets cap per job/per run; optional project budget. Default one active paid job/account. Any unknown hold pauses paid queue across providers. Free quota operations still require review if provider quota consumption or cloud upload; user can opt in no-credit actions specifically but their exact input is approved. User approves separately optional external services or account switching. Recheck before billed upscale, edit, extend, regenerate or embedded Flow Agent. UI displays provider account and project binding at all approval times. No auto topup, plan subscription, card transactions or spend silently.
+
+## 5. Cancellation semantics
+QUEUED/RUNNING before send can be safely canceled after verifying no invocation. SUBMITTING/SUBMITTED: local abort may stop waiting but not Google; display may still charge. ABANDONED retains hold. Download failure never resubmits generation. Uninstall/export operations local only, preserve workspace backup. 

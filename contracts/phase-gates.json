@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "rules": {
+    "all_mandatory_pass": true,
+    "skip_is_failure": true,
+    "evidence_required": true,
+    "unknown_spend_blocks": true,
+    "paid_tests_auto_run": false
+  },
+  "phases": {
+    "P0": {
+      "phase": "P0",
+      "gate": "G0",
+      "requires": [],
+      "mode": "mock",
+      "mandatory": [
+        "UC-P0-01",
+        "UC-P0-02",
+        "UC-P0-03",
+        "UC-P0-04",
+        "UC-P0-05"
+      ],
+      "regress_prior_gates": false,
+      "default_status": "NOT_RUN",
+      "allow_skips": false
+    },
+    "P1": {
+      "phase": "P1",
+      "gate": "G1",
+      "requires": [
+        "G0"
+      ],
+      "mode": "mock",
+      "mandatory": [
+        "UC-P1-01",
+        "UC-P1-02",
+        "UC-P1-03",
+        "UC-P1-04",
+        "UC-P1-05"
+      ],
+      "regress_prior_gates": true,
+      "default_status": "NOT_RUN",
+      "allow_skips": false
+    },
+    "P2": {
+      "phase": "P2",
+      "gate": "G2",
+      "requires": [
+        "G1"
+      ],
+      "mode": "mock",
+      "mandatory": [
+        "UC-P2-01",
+        "UC-P2-02",
+        "UC-P2-03",
+        "UC-P2-04",
+        "UC-P2-05",
+        "UC-P2-06",
+        "UC-P2-07",
+        "UC-P2-08"
+      ],
+      "regress_prior_gates": true,
+      "default_status": "NOT_RUN",
+      "allow_skips": false
+    },
+    "P3": {
+      "phase": "P3",
+      "gate": "G3",
+      "requires": [
+        "G2"
+      ],
+      "mode": "mock",
+      "mandatory": [
+        "UC-P3-01",
+        "UC-P3-02",
+        "UC-P3-03",
+        "UC-P3-04",
+        "UC-P3-05",
+        "UC-P3-06",
+        "UC-P3-07"
+      ],
+      "regress_prior_gates": true,
+      "default_status": "NOT_RUN",
+      "allow_skips": false
+    },
+    "P4": {
+      "phase": "P4",
+      "gate": "G4",
+      "requires": [
+        "G3"
+      ],
+      "mode": "mock",
+      "mandatory": [
+        "UC-P4-01",
+        "UC-P4-02",
+        "UC-P4-03",
+        "UC-P4-04",
+        "UC-P4-05"
+      ],
+      "regress_prior_gates": true,
+      "default_status": "NOT_RUN",
+      "allow_skips": false
+    },
+    "P5": {
+      "phase": "P5",
+      "gate": "G5",
+      "requires": [
+        "G4"
+      ],
+      "mode": "mock",
+      "mandatory": [
+        "UC-P5-01",
+        "UC-P5-02",
+        "UC-P5-03",
+        "UC-P5-04",
+        "UC-P5-05",
+        "UC-P5-06"
+      ],
+      "regress_prior_gates": true,
+      "default_status": "NOT_RUN",
+      "allow_skips": false
+    },
+    "P6": {
+      "phase": "P6",
+      "gate": "G6A/G6B",
+      "requires": [
+        "G5"
+      ],
+      "mode": "manual_readonly_and_explicitly_approved_per_feature",
+      "mandatory": [
+        "UC-P6-01",
+        "UC-P6-02",
+        "UC-P6-03"
+      ],
+      "regress_prior_gates": true,
+      "default_status": "NOT_RUN",
+      "allow_skips": false,
+      "feature_specific_manual": [
+        "UC-P6-04",
+        "UC-P6-05",
+        "UC-P6-06"
+      ],
+      "requires_human_approval_for_paid": true
+    }
+  }
+}

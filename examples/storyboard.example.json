@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "purpose": "Mock planning fixture; no external upload or generation triggered on import",
+  "project": {
+    "draft_id": "school-demo",
+    "title": "Lingkungan Bersih",
+    "aspect": "16:9",
+    "target_ms": 31000,
+    "budget_credits": null,
+    "script": "Seorang siswa melihat sampah di teras, mengambilnya, membuangnya, lalu mengajak penonton menjaga kebersihan."
+  },
+  "assets": [
+    {
+      "draft_id": "hero-ref",
+      "kind": "image",
+      "placeholder": true,
+      "label": "Referensi karakter sintetik"
+    },
+    {
+      "draft_id": "porch-ref",
+      "kind": "image",
+      "placeholder": true,
+      "label": "Referensi teras"
+    },
+    {
+      "draft_id": "closing-frame",
+      "kind": "image",
+      "placeholder": true,
+      "label": "Keyframe penutup"
+    }
+  ],
+  "characters": [
+    {
+      "draft_id": "hero",
+      "name": "Karakter Siswa Demo",
+      "description": "Siswa berseragam biru, sopan, natural; karakter contoh.",
+      "reference_asset_ids": [
+        "hero-ref"
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "draft_id": "scene-1",
+      "title": "Sampah di teras",
+      "ordinal": 0,
+      "shots": [
+        {
+          "draft_id": "shot-1",
+          "ordinal": 0,
+          "title": "Pembuka",
+          "operation": "r2v",
+          "prompt": "Wide morning porch, a schoolboy notices plastic litter on the ground. Natural cinematic light.",
+          "aspect": "16:9",
+          "target_duration_ms": 8000,
+          "count": 1,
+          "references": [
+            {
+              "asset_draft_id": "hero-ref",
+              "role": "character"
+            },
+            {
+              "asset_draft_id": "porch-ref",
+              "role": "background"
+            }
+          ]
+        },
+        {
+          "draft_id": "shot-2",
+          "ordinal": 1,
+          "title": "Mengambil sampah",
+          "operation": "native_extend",
+          "prompt": "Continue the same camera movement as the boy bends and picks up the plastic litter.",
+          "aspect": "16:9",
+          "target_duration_ms": 7000,
+          "count": 1,
+          "continuity": {
+            "source_shot_draft_id": "shot-1",
+            "requires_selected_take": true
+          }
+        },
+        {
+          "draft_id": "shot-3",
+          "ordinal": 2,
+          "title": "Berjalan ke tempat sampah",
+          "operation": "frame_chain",
+          "prompt": "From the starting frame, the boy walks to the trash bin and puts the litter inside.",
+          "aspect": "16:9",
+          "target_duration_ms": 8000,
+          "count": 1,
+          "continuity": {
+            "source_shot_draft_id": "shot-2",
+            "requires_selected_take": true
+          }
+        }
+      ]
+    },
+    {
+      "draft_id": "scene-2",
+      "title": "Pesan penutup",
+      "ordinal": 1,
+      "shots": [
+        {
+          "draft_id": "shot-4",
+          "ordinal": 0,
+          "title": "Ajakan menjaga kebersihan",
+          "operation": "i2v",
+          "prompt": "Medium shot, schoolboy looks at the camera with a friendly smile and a natural gesture.",
+          "aspect": "16:9",
+          "target_duration_ms": 8000,
+          "count": 1,
+          "references": [
+            {
+              "asset_draft_id": "closing-frame",
+              "role": "first_frame"
+            }
+          ],
+          "narration": "Mari menjaga lingkungan. Buang sampah pada tempatnya."
+        }
+      ]
+    }
+  ]
+}
