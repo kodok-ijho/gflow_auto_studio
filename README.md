@@ -1,0 +1,55 @@
+# AI Video Studio — Dokumentasi Pengembangan
+
+**Baseline v1.1 · 28 November 2026 · Documentation-first**
+
+Blueprint aplikasi produksi video AI berbasis Google Flow untuk pengguna individual dan AI coding agents. Aplikasi difork dari Flow Studio (bakhtiarrifai), mengintegrasikan gflow-cli (ffroliva) sebagai engine utama, serta mempertahankan kemampuan native Flow Studio sebagai engine alternatif yang dipilih secara sadar. Bukan aplikasi yang sudah selesai atau integrasi resmi Google.
+
+## Product vision
+Satu workspace lokal untuk mengelola naskah, karakter, storyboard, still, video, native extend, audio, subtitle, review, dan export MP4. Pengguna tetap mengendalikan kredit Google Flow. Produk mempermudah produksi video seperti iklan, edukasi, video tugas sekolah, dan konten pendek.
+
+## Keputusan baseline
+- Local-first, satu workspace dan satu operator; web panel localhost, bukan SaaS.
+- Node.js >=22 (sesuai upstream), Python >=3.11 untuk gflow-cli; browser dengan akun Google pengguna; FFmpeg/ffprobe.
+- UI clean minimalist, desktop lengkap, mobile responsif untuk review/monitoring; rendering berjalan di host.
+- Satu controller, satu antrean render per akun, satu ledger kredit; adapter engine terisolasi.
+- gflow-cli eksternal, versi awal yang dikaji 0.108.0; verifikasi CLI & capabilities terhadap versi terpasang, jangan menebak flag.
+- Native Extend dan last-frame chaining adalah mode berbeda. Dukungan bergantung akun, model, frontend, dan versi engine. Jangan menjanjikan multi-extend sebelum pengujian.
+- Tidak ada paid test otomatis. Default mock mode, tidak meminta password/OTP/token di aplikasi.
+- Data persisten lokal, SQLite sebagai metadata authority, aset original di filesystem; storyboard JSON merupakan format interoperabilitas, bukan database kedua.
+- Repo target: https://github.com/kodok-ijho/gflow_auto_studio. Documents-first; belum ada aplikasi, credential, live test, atau deployment. Import basis upstream pada P0 tanpa menghapus docs dan pertahankan atribusi/lisensi.
+
+## Dokumen
+| File | Isi |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Instruksi tunggal untuk coding agent; gate dan DoD |
+| [PRD](docs/PRD.md) | Sasaran, scope, persona, user journeys, requirements |
+| [SYSTEM-DESIGN](docs/SYSTEM-DESIGN.md) | Arsitektur, stack, module map, sequence, persistence |
+| [UI-UX](docs/UI-UX.md) | IA, screen specs, interaction, responsive, accessibility |
+| [DESIGN-SYSTEM](docs/DESIGN-SYSTEM.md) | Design tokens dan komponen |
+| [DATA-MODEL](docs/DATA-MODEL.md) | Entitas, state, schema, migrasi |
+| [ENGINE-INTEGRATION](docs/ENGINE-INTEGRATION.md) | Capability matrix, adapter, CLI, mapping, error handling |
+| [API-MCP](docs/API-MCP.md) | REST/MCP contracts, payload, errors, idempotency |
+| [PRODUCTION-WORKFLOW](docs/PRODUCTION-WORKFLOW.md) | Shot planning, extend, audio, timeline, export |
+| [SECURITY-CREDITS](docs/SECURITY-CREDITS.md) | Auth, budget, consent, fail-closed, data protection |
+| [ROADMAP](docs/ROADMAP.md) | Fase, task owner, dependencies, acceptance gates |
+| [TESTING-QA](docs/TESTING-QA.md) | Verification matrix, fake provider, test fixtures, manual smoke |
+| [PHASE-EXIT-TESTS](docs/PHASE-EXIT-TESTS.md) | Mandatory use-case test dan exit gate setiap phase |
+| [contracts/phase-gates.json](contracts/phase-gates.json) | Manifest gate untuk CI/agent |
+| [examples/phase-exit-report.example.md](examples/phase-exit-report.example.md) | Template bukti kelulusan tiap phase |
+| [DEPLOYMENT-OPERATIONS](docs/DEPLOYMENT-OPERATIONS.md) | Local install, config, backup, troubleshooting |
+| [DECISIONS-SOURCES](docs/DECISIONS-SOURCES.md) | ADR, upstream snapshots, risiko, batasan aktual |
+| [TRACEABILITY](docs/TRACEABILITY.md) | Requirement-to-task-to-test |
+| [contracts/schema.sql](contracts/schema.sql) | SQLite draft v1 yang dapat diuji |
+| [contracts/engine-contract.d.ts](contracts/engine-contract.d.ts) | Interface TypeScript untuk boundary Node/engine |
+| [examples/storyboard.example.json](examples/storyboard.example.json) | Contoh film latihan |
+| [examples/.env.example](examples/.env.example) | Konfigurasi mock yang aman |
+| [VALIDATION.md](VALIDATION.md) | Hasil pemeriksaan paket dan batasan |
+
+## Handoff
+1. Gunakan repo target gflow_auto_studio. Import source upstream ke target di P0 tanpa reset/overwrite docs. README upstream dapat dipertahankan menjadi UPSTREAM-README.md.
+2. Baca AGENTS.md, PRD, DECISIONS-SOURCES, SYSTEM-DESIGN, ENGINE-INTEGRATION dan ROADMAP.
+3. Jalankan fase P0 discovery dan mock contract sebelum coding fitur berbayar. Pertahankan fitur yang existing dan jalankan baseline test.
+4. Implementasikan urutan roadmap, jalankan seluruh mandatory use case per PHASE-EXIT-TESTS.md, simpan phase report; hanya lanjut jika gate PASS. Persiapkan manual smoke checklist.
+5. User baru dibutuhkan untuk login Google, otorisasi transaksi kredit, approval perubahan scope atau konfigurasi eksternal yang diperlukan.
+
+Semua requirement di sini adalah spesifikasi target, bukan klaim bahwa fitur sudah bekerja. Versi/batasan provider bersifat berubah; UI harus menampilkan kemampuan terdeteksi dan status validasi.
