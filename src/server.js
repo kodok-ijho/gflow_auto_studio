@@ -192,7 +192,22 @@ export function createStudioHttpServer({ studio, config = loadStudioConfig(), on
       if (req.method === "POST" && method && Object.hasOwn(shapes, method)) {
         const args = z.object(shapes[method]).parse(JSON.parse((await body(req, 1024 * 1024)).toString() || "{}"));
         if (method === "status" && config.mode === "mock") {
-          return send(res, 200, { mode: "mock", signed_in: false, provider: "mock", queue_busy: busy(studio) }, requestId);
+          return send(res, 200, {
+            mode: "mock",
+            provider: "mock",
+            signedIn: false,
+            signed_in: false,
+            inProject: false,
+            plan: "MOCK",
+            account: "local-mock",
+            credits_remaining: null,
+            hint: "Mode MOCK aktif (0 login, 0 kredit — edit storyboard lokal siap)",
+            queue_busy: busy(studio),
+            queue: { running: null, queued: 0, failed: 0 },
+            output_dir: OUT,
+            narration: { google_key_saved: false },
+            motion_transfer: { kie_key_saved: false },
+          }, requestId);
         }
         return send(res, 200, await studio[method](args), requestId);
       }
