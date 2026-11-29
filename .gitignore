@@ -7,4 +7,4 @@ profile/
 workspace/
 *.sqlite3*
 .env
-graphify-out/.vocab.txt
+graphify-out/

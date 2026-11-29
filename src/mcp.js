@@ -1,75 +1,138 @@
 #!/usr/bin/env node
-// MCP entry point, over stdio. `npm run register` adds it to the assistants installed on this computer.
+// MCP entry point, over stdio. Enforces fail-closed mock/controller guard:
+// direct-spend, remote-mutation, and raw Flow Agent tools are NOT registered to MCP agents.
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { OUT } from "./config.js";
 import { Studio, shapes } from "./core.js";
+import { loadStudioConfig } from "./infrastructure/config.js";
+import { UPSTREAM_ROUTE_INVENTORY, evaluateUpstreamRouteAccess } from "./infrastructure/route-guard.js";
+import { assertNoForbiddenMcpTools } from "./creative/flow-agent/policy.js";
 import { ownerGone, remoteStudio, startServer } from "./server.js";
 
-const local = new Studio();
-const remote = remoteStudio();
-let studio = local;
-const claim = async () => {
-  studio = (await startServer(local, { onHandover: () => (studio = remote) })) === "client" ? remote : local;
-};
-await claim();
-
-// A client whose owner has exited takes the port itself instead of failing every call from then on.
-async function call(operation, args) {
-  try {
-    return await studio[operation](args);
-  } catch (err) {
-    if (studio !== remote || !(await ownerGone())) throw err;
-    await claim();
-    return studio[operation](args);
-  }
-}
-
-// name -> [operation, description]. set_key, outputs and discard are panel-only on purpose.
-const TOOLS = {
-  flow_status: ["status", "Check the Flow session: signed in, project open, plan, credits left, what is running. Also returns the working playbook. Call this first."],
-  flow_generate: ["generate", "Queue stills (free) or video clips (credits) in Flow, one scene each. Defaults to Omni 1.2 Flash (duration 3-15s). With optional start/end frames, references, an exact join to the previous clip, a camera preset and a per-scene credit limit. Returns job ids; collect results with flow_wait. Tell the user the expected credit total and get agreement before queueing video."],
-  flow_wait: ["wait", "Wait for queued work and return file paths, credits and errors. Answers within about 40 s; call again until `finished` is true."],
+// Complete upstream MCP tool inventory: name -> [operation, description].
+export const UPSTREAM_MCP_TOOLS = Object.freeze({
+  flow_status: ["status", "Check the local Studio status (mock mode safe, no spend)."],
+  flow_generate: ["generate", "Direct-spend upstream tool — disabled fail-closed until guarded controller."],
+  flow_wait: ["wait", "Wait for local queued work status."],
   flow_cancel: ["cancel", "Cancel a job that has not started."],
-  flow_retry: ["retry", "Queue failed or cancelled jobs again with the same settings and file names."],
-  flow_assets: ["assets", "List the images, clips and scenes in the open Flow project. Their titles work as 'asset:<title>'."],
-  flow_download: ["download", "Download something already in the Flow project without generating it again, or download an entire Flow collection as a single ZIP file. Free, including the upscale."],
-  flow_trash: ["trash", "Move one item in the Flow project to Flow's Trash (restorable there). Ask the user first."],
-  flow_character: ["character", "Create a reusable character from a description or an image, with optional personality and stock voice. Free. Reference it in scenes as 'asset:<name>'."],
-  flow_character_edit: ["character_edit", "Redraw an existing character in place (free), keeping its name, personality and voice; or just save its current portrait."],
-  flow_characters: ["characters", "List the project's characters with the descriptions on record."],
-  flow_restyle: ["restyle", "Change a clip that already exists (light, weather, background). Costs credits with no quote beforehand; ask the user first."],
-  flow_agent_images: ["agent_images", "Generate up to 50 scene images in parallel with Flow's Agent. Fast and free. Stills only, never video. Downloads as a single collection ZIP. Call flow_wait to await completion."],
-  flow_continue: ["continue_shot", "Continue a video clip from its real last frame into a new scene. Perfect join using Flow's I2V (exact) or R2V with attached characters (likeness). Costs video credits; confirmed: true required."],
-  flow_edit: ["edit", "Video-to-video edit of a clip already in Flow (relight, weather, background, remove objects). Costs video credits; confirmed: true required."],
-  flow_new_project: ["new_project", "Create a new empty project in Flow. Call this when starting a new film."],
-  flow_assemble: ["assemble", "Assemble clips, multi-line voiceover, music with ducking and volume curves, end hold, end card, B-roll inserts, crop, watermark removal, and LUFS loudness normalization with FFmpeg. Free."],
-  flow_transcribe: ["transcribe", "Transcribe a video or audio file with Whisper into words and timestamps. Free, runs locally on CPU."],
-  flow_captions: ["captions", "Transcribe and burn animated kinetic captions onto a video (bold, highlight, reveal, clean, boxed styles) using headless Chromium. Free, runs locally."],
-  flow_presenter: ["presenter", "Talking-head avatar presenter video over background footage: full screen zoom or circular picture-in-picture corner overlay with retiming and shrink animations. Free."],
-  flow_techniques: ["techniques", "Camera moves, transitions and product/image presets to pass as a scene's `technique`."],
-  flow_voices: ["voices", "Narrator voices available: Kokoro neural TTS (local CPU, no key), Google AI Studio voices, and local system voices."],
-  flow_narrate: ["narrate", "Record narration to a WAV file: Kokoro neural TTS (default, runs locally, no key), Google AI Studio voices, or OS voice. Includes speed control and automatic Kokoro fallback if Google quota is reached."],
-  flow_cut: ["cut", "Join clips into one MP4 with optional narration and music, locally with FFmpeg. No credits."],
-  flow_storyboard: ["storyboard", "Read or save a film's storyboard on this computer: script, style or style_preset, cast, locations, props, and per scene the prompt (or visual, motion and audio), linked assets, opening still (or how to draw it), voice and settings. Reading shows which scenes already have a clip. Free."],
-  flow_resume: ["resume", "Carry a film on from its storyboard with the Google account signed in now: opens or creates the film's Flow project on that account, uploads frames and cast portraits from this computer, draws missing stills (free) and makes only scenes without a clip (credits). Tell the user the scene count and credit limits first."],
-  flow_account: ["account", "Which Google account Flow uses and its credits; with switch, open Google's account page in the Flow window so the user can change account (for example when credits run out)."],
-  flow_motion_plan: ["motion_plan", "Prepare motion control from a reference video: split it into short reference clips, grab the pose at each boundary and report shot changes. Local, no credits. The playbook's motion section gives the next steps."],
-  flow_motion_info: ["motion_info", "Read the current motion plan, extracted poses, and segments for a project. Local, no credits."],
-  flow_motion_transfer: ["motion_transfer", "True motion transfer with Kling Motion Control on kie.ai: one character image performs the movement of one reference video (3-30 s). Paid in dollars from the user's kie.ai balance, not Flow credits. Call with quote_only first, tell the user the estimate, and set confirmed only after they agree. Returns a job id for flow_wait."],
-  flow_motion_join: ["motion_join", "Retime the clips made from a motion plan to the reference video's timing and join them, optionally with its sound. Local, no credits."],
-};
+  flow_retry: ["retry", "Direct-spend upstream retry — disabled fail-closed (ADR-07 forbids paid auto-retry)."],
+  flow_assets: ["assets", "Remote Flow project asset listing — disabled in mock."],
+  flow_download: ["download", "Remote Flow download — disabled in mock."],
+  flow_trash: ["trash", "Remote Flow trash mutation — disabled in mock."],
+  flow_character: ["character", "Direct Flow character portrait generation — disabled fail-closed."],
+  flow_character_edit: ["character_edit", "Direct Flow character redraw — disabled fail-closed."],
+  flow_characters: ["characters", "Remote Flow character list — disabled in mock."],
+  flow_restyle: ["restyle", "Direct-spend V2V restyle without quote — disabled fail-closed."],
+  flow_agent_images: ["agent_images", "Flow Agent batch image generation — forbidden from planner/agent MCP."],
+  flow_continue: ["continue_shot", "Direct-spend continuation — disabled fail-closed."],
+  flow_edit: ["edit", "Direct-spend V2V edit — disabled fail-closed."],
+  flow_new_project: ["new_project", "Remote Flow project mutation — disabled in mock."],
+  flow_assemble: ["assemble", "Assemble local clips, voiceover, music, and loudness normalization with FFmpeg. Free."],
+  flow_transcribe: ["transcribe", "Transcribe a local video or audio file with Whisper on CPU. Free."],
+  flow_captions: ["captions", "Transcribe and burn captions locally. Free."],
+  flow_presenter: ["presenter", "Local presenter overlay with FFmpeg. Free."],
+  flow_techniques: ["techniques", "List local camera/style technique presets. Read-only."],
+  flow_voices: ["voices", "List local narrator voice metadata. Read-only."],
+  flow_narrate: ["narrate", "Record local narration WAV. Free (local mode)."],
+  flow_cut: ["cut", "Join local clips into one MP4 with FFmpeg. No credits."],
+  flow_storyboard: ["storyboard", "Read or save a film's local storyboard JSON. Free."],
+  flow_resume: ["resume", "Direct-spend storyboard resume — disabled fail-closed."],
+  flow_account: ["account", "Remote Flow account inspection/switch — disabled in mock."],
+  flow_motion_plan: ["motion_plan", "Prepare local motion plan from reference video. Free."],
+  flow_motion_info: ["motion_info", "Read local motion plan metadata. Read-only."],
+  flow_motion_transfer: ["motion_transfer", "Paid external kie.ai Kling service (P2) — disabled fail-closed."],
+  flow_motion_join: ["motion_join", "Retime and join local clips with FFmpeg. Free."],
+});
 
-const server = new McpServer({ name: "flow-studio", version: "0.1.0" });
-
-for (const [name, [operation, description]] of Object.entries(TOOLS)) {
-  server.registerTool(name, { description, inputSchema: shapes[operation] }, async (args) => {
-    try {
-      const result = await call(operation, args ?? {});
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
-    } catch (err) {
-      return { isError: true, content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }] };
-    }
-  });
+export function getAllowedMcpTools(config = loadStudioConfig()) {
+  const allowed = {};
+  for (const [toolName, tuple] of Object.entries(UPSTREAM_MCP_TOOLS)) {
+    const [operation] = tuple;
+    const entry = UPSTREAM_ROUTE_INVENTORY[operation];
+    if (!entry || !entry.allowedInMock) continue;
+    // Even if live flags change later, direct-spend upstream tools stay unregistered here
+    // until replaced by guarded studio_* tools in P5 (T14).
+    if (entry.requiresApproval) continue;
+    allowed[toolName] = tuple;
+  }
+  assertNoForbiddenMcpTools(Object.keys(allowed));
+  return allowed;
 }
 
-await server.connect(new StdioServerTransport());
+export async function invokeGuardedMcpOperation(operation, args = {}, { config = loadStudioConfig(), callOperation }) {
+  const decision = evaluateUpstreamRouteAccess({
+    method: "POST",
+    pathname: `/api/${operation}`,
+    headers: { host: `${config.host}:${config.port}` },
+    config,
+  });
+  if (!decision.allowed) {
+    throw new Error(`${decision.code}: ${decision.message}`);
+  }
+  if (operation === "status" && config.mode === "mock") {
+    return {
+      mode: "mock",
+      provider: "mock",
+      signedIn: false,
+      signed_in: false,
+      inProject: false,
+      plan: "MOCK",
+      account: "local-mock",
+      credits_remaining: null,
+      hint: "Mode MOCK aktif (0 login, 0 kredit — edit storyboard lokal siap)",
+      output_dir: OUT,
+      narration: { google_key_saved: false },
+      motion_transfer: { kie_key_saved: false },
+    };
+  }
+  return callOperation(operation, args);
+}
+
+export function createGuardedMcpServer({ config = loadStudioConfig(), callOperation }) {
+  const server = new McpServer({ name: "flow-studio", version: "0.1.0" });
+  const tools = getAllowedMcpTools(config);
+
+  for (const [name, [operation, description]] of Object.entries(tools)) {
+    server.registerTool(name, { description, inputSchema: shapes[operation] }, async (args) => {
+      try {
+        const result = await invokeGuardedMcpOperation(operation, args ?? {}, { config, callOperation });
+        return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      } catch (err) {
+        return { isError: true, content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }] };
+      }
+    });
+  }
+
+  return { server, registeredTools: Object.keys(tools) };
+}
+
+async function startMcpCli() {
+  const config = loadStudioConfig();
+  const local = new Studio();
+  const remote = remoteStudio();
+  let studio = local;
+  const claim = async () => {
+    studio = (await startServer(local, { config, onHandover: () => (studio = remote) })) === "client" ? remote : local;
+  };
+  await claim();
+
+  async function call(operation, args) {
+    try {
+      return await studio[operation](args);
+    } catch (err) {
+      if (studio !== remote || !(await ownerGone())) throw err;
+      await claim();
+      return studio[operation](args);
+    }
+  }
+
+  const { server } = createGuardedMcpServer({ config, callOperation: call });
+  await server.connect(new StdioServerTransport());
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await startMcpCli();
+}

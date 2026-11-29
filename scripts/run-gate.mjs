@@ -23,7 +23,7 @@ export const DEFAULT_GATE_UC_MAP = Object.freeze({
       { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/contract/gflow-discovery.test.js"] }
     ],
     "UC-P0-04": [
-      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/unit/config-redact.test.js", "tests/security/p0-security-defaults.test.js"] }
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/unit/config-redact.test.js", "tests/security/p0-security-defaults.test.js", "tests/security/mcp-tool-guard.test.js"] }
     ],
     "UC-P0-05": [
       { bin: process.execPath, argv: ["node_modules/typescript/bin/tsc", "-p", "tsconfig.contracts.json", "--noEmit"] },
