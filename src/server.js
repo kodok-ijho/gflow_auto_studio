@@ -1,20 +1,23 @@
-// The control panel and its JSON API, on 127.0.0.1 only. Whichever process starts this first owns the Flow tab and the
-// queue; any later process (a second assistant, or the panel started beside one) forwards its requests here instead.
-import { randomBytes } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+// The control panel and its JSON API, on loopback only (127.0.0.1 / ::1).
+// Whichever process starts this first owns the local studio controller; all direct paid/mutation
+// upstream routes fail closed in mock mode until guarded by the Production Controller (P2).
+import { randomBytes, randomUUID } from "node:crypto";
+import { accessSync, constants, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { HOME, OUT, PORT, TOKEN_FILE, UPLOAD_DIR } from "./config.js";
 import { shapes } from "./core.js";
+import { loadStudioConfig } from "./infrastructure/config.js";
+import { redactSensitive } from "./infrastructure/redact.js";
+import { evaluateUpstreamRouteAccess, isLoopbackHostHeader, isLoopbackOriginHeader } from "./infrastructure/route-guard.js";
 
 const NAME = "flow-studio";
 const PANEL = fileURLToPath(new URL("../studio/index.html", import.meta.url));
 const MAX_UPLOAD = 300 * 1024 * 1024;
 
-// The newest modification time of the code this process loaded. A process started before an update keeps running the
-// old code for as long as it lives, so a newer process compares versions and asks an idle older owner to step aside.
+// The newest modification time of the code this process loaded.
 const SRC = dirname(fileURLToPath(import.meta.url));
 const VERSION = Math.max(statSync(PANEL).mtimeMs, ...readdirSync(SRC).filter((f) => f.endsWith(".js")).map((f) => statSync(join(SRC, f)).mtimeMs));
 const busy = (studio) => Boolean(studio.working) || [...(studio.jobs?.values() ?? [])].some((j) => j.status === "queued" || j.status === "running");
@@ -23,9 +26,24 @@ const MIME = {
   ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
 };
 
-const send = (res, code, data) => {
-  res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
+const send = (res, code, data, requestId) => {
+  const headers = { "content-type": "application/json", "cache-control": "no-store" };
+  if (requestId) headers["x-request-id"] = requestId;
+  res.writeHead(code, headers);
   res.end(JSON.stringify(data));
+};
+
+const sendError = (res, status, code, message, requestId, details) => {
+  const payload = {
+    error: {
+      code,
+      message: String(redactSensitive(message)),
+      request_id: requestId,
+      ...(details ? { details: redactSensitive(details) } : {}),
+      retryable: false,
+    },
+  };
+  return send(res, status, payload, requestId);
 };
 
 function body(req, limit) {
@@ -46,8 +64,10 @@ function body(req, limit) {
 
 const inside = (file, dir) => resolve(file).startsWith(resolve(dir) + sep);
 
-function media(req, res, file) {
-  if (!(inside(file, OUT) || inside(file, UPLOAD_DIR)) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, { error: "Not found." });
+function media(req, res, file, requestId) {
+  if (!(inside(file, OUT) || inside(file, UPLOAD_DIR)) || !existsSync(file) || !statSync(file).isFile()) {
+    return sendError(res, 404, "NOT_FOUND", "Not found.", requestId);
+  }
   const { size } = statSync(file);
   const type = MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
   const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
@@ -61,11 +81,135 @@ function media(req, res, file) {
   createReadStream(file).pipe(res);
 }
 
+function isExecutableAvailable(binPath) {
+  if (!binPath) return false;
+  try {
+    accessSync(binPath, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function buildV1Health(studio, config) {
+  const gflowPresent = isExecutableAvailable(config.gflowBin);
+  return {
+    status: "ok",
+    name: "ai-video-studio",
+    mode: config.mode,
+    version: VERSION,
+    busy: busy(studio),
+    paid_paths_enabled: config.mode === "live" && (config.enableGflow || config.enableLegacy),
+    gflow: {
+      enabled: config.enableGflow,
+      ready: config.enableGflow && gflowPresent,
+      reason: config.enableGflow ? (gflowPresent ? "configured" : "binary_not_found") : "disabled_in_mock",
+    },
+    legacy: {
+      enabled: config.enableLegacy,
+      ready: false,
+      reason: config.enableLegacy ? "requires_live_preflight" : "disabled_by_default",
+    },
+    creative: {
+      default_provider: config.creativeProvider,
+      mock_ready: true,
+    },
+    flow_agent: {
+      enabled: config.enableFlowAgent,
+      status: config.enableFlowAgent ? "NOT_LIVETESTED" : "MOCK",
+      model: "flow-agent-managed",
+    },
+    queue: {
+      active: studio.jobs?.size ?? 0,
+      unknown_holds: 0,
+    },
+  };
+}
+
+export function createStudioHttpServer({ studio, config = loadStudioConfig(), onHandover = () => {}, token = randomBytes(32).toString("hex") }) {
+  const server = createServer(async (req, res) => {
+    const requestId = randomUUID();
+    try {
+      const hostHeader = req.headers.host ?? "";
+      if (!isLoopbackHostHeader(hostHeader)) {
+        return sendError(res, 403, "FORBIDDEN_HOST", "Only loopback Host headers (127.0.0.1, localhost, [::1]) are permitted.", requestId);
+      }
+      if (!isLoopbackOriginHeader(req.headers.origin)) {
+        return sendError(res, 403, "FORBIDDEN_ORIGIN", "Cross-origin requests from non-loopback origins are forbidden.", requestId);
+      }
+
+      const safeHostForUrl = hostHeader || `${config.host}:${config.port}`;
+      const url = new URL(req.url ?? "/", `http://${safeHostForUrl}`);
+
+      if (req.method === "GET" && url.pathname === "/api/health") {
+        return send(res, 200, { name: NAME, version: VERSION, mode: config.mode, busy: busy(studio) }, requestId);
+      }
+      if (req.method === "GET" && url.pathname === "/api/v1/health") {
+        return send(res, 200, buildV1Health(studio, config), requestId);
+      }
+      if (url.pathname === "/favicon.ico") return void res.writeHead(204).end();
+      if (req.method === "GET" && url.pathname === "/") {
+        res.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        });
+        return res.end(readFileSync(PANEL, "utf8").replace("__TOKEN__", token));
+      }
+
+      // Security control: require local session secret strictly in header (no secrets in URL query params).
+      if (req.headers["x-flow-token"] !== token) {
+        return sendError(res, 401, "UNAUTHORIZED", "Missing or invalid local session token. Reload the panel.", requestId);
+      }
+
+      const access = evaluateUpstreamRouteAccess({
+        method: req.method ?? "GET",
+        pathname: url.pathname,
+        headers: req.headers,
+        config,
+      });
+      if (!access.allowed) {
+        return sendError(res, access.status ?? 403, access.code ?? "FORBIDDEN", access.message ?? "Forbidden.", requestId);
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/handover") {
+        if (busy(studio)) return send(res, 200, { ok: false, reason: "The queue is not empty." }, requestId);
+        send(res, 200, { ok: true }, requestId);
+        server.close();
+        server.closeAllConnections();
+        onHandover();
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/media") return media(req, res, url.searchParams.get("path") ?? "", requestId);
+      if (req.method === "POST" && url.pathname === "/api/upload") {
+        mkdirSync(UPLOAD_DIR, { recursive: true });
+        const name = basename(url.searchParams.get("name") ?? "upload").replace(/[^\w.-]+/g, "_");
+        const path = join(UPLOAD_DIR, `${randomBytes(4).toString("hex")}-${name}`);
+        writeFileSync(path, await body(req, MAX_UPLOAD));
+        return send(res, 200, { path }, requestId);
+      }
+      const method = url.pathname.match(/^\/api\/(\w+)$/)?.[1];
+      if (req.method === "POST" && method && Object.hasOwn(shapes, method)) {
+        const args = z.object(shapes[method]).parse(JSON.parse((await body(req, 1024 * 1024)).toString() || "{}"));
+        if (method === "status" && config.mode === "mock") {
+          return send(res, 200, { mode: "mock", signed_in: false, provider: "mock", queue_busy: busy(studio) }, requestId);
+        }
+        return send(res, 200, await studio[method](args), requestId);
+      }
+      return sendError(res, 404, "NOT_FOUND", "Not found.", requestId);
+    } catch (err) {
+      const message = err instanceof z.ZodError ? err.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ") : err instanceof Error ? err.message : String(err);
+      return sendError(res, 400, "BAD_REQUEST", message, requestId);
+    }
+  });
+
+  return { server, token, config };
+}
+
 async function health() {
   return fetch(`http://127.0.0.1:${PORT}/api/health`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json(), () => null);
 }
 
-// Asks an older owner with an empty queue to hand the port over. Owners from before this existed answer 404: false.
 async function requestHandover() {
   try {
     const res = await fetch(`http://127.0.0.1:${PORT}/api/handover`, {
@@ -79,58 +223,16 @@ async function requestHandover() {
   }
 }
 
-// Returns "owner" when this process now serves the panel, "client" when another Flow Studio process already does,
-// and "none" when the port belongs to an unrelated program. `onHandover` runs if this process, as owner, later gives
-// the port to a newer one; from then on it must forward its requests like a client.
-export async function startServer(studio, { onHandover = () => {} } = {}) {
+export async function startServer(studio, { onHandover = () => {}, config = loadStudioConfig() } = {}) {
   mkdirSync(UPLOAD_DIR, { recursive: true });
-  const token = randomBytes(24).toString("hex");
-  const hosts = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
-
-  const server = createServer(async (req, res) => {
-    try {
-      // The Host check stops DNS rebinding; the token stops other pages on this machine from driving the queue.
-      if (!hosts.has(req.headers.host ?? "")) return send(res, 403, { error: "Bad host." });
-      const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
-      if (req.method === "GET" && url.pathname === "/api/health") return send(res, 200, { name: NAME, version: VERSION, busy: busy(studio) });
-      if (url.pathname === "/favicon.ico") return void res.writeHead(204).end();
-      if (req.method === "GET" && url.pathname === "/") {
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-        return res.end(readFileSync(PANEL, "utf8").replace("__TOKEN__", token));
-      }
-      if ((req.headers["x-flow-token"] ?? url.searchParams.get("token")) !== token) return send(res, 401, { error: "Missing or wrong token. Reload the panel." });
-
-      if (req.method === "POST" && url.pathname === "/api/handover") {
-        if (busy(studio)) return send(res, 200, { ok: false, reason: "The queue is not empty." });
-        send(res, 200, { ok: true });
-        server.close();
-        server.closeAllConnections();
-        onHandover();
-        return;
-      }
-      if (req.method === "GET" && url.pathname === "/media") return media(req, res, url.searchParams.get("path") ?? "");
-      if (req.method === "POST" && url.pathname === "/api/upload") {
-        const name = basename(url.searchParams.get("name") ?? "upload").replace(/[^\w.-]+/g, "_");
-        const path = join(UPLOAD_DIR, `${randomBytes(4).toString("hex")}-${name}`);
-        writeFileSync(path, await body(req, MAX_UPLOAD));
-        return send(res, 200, { path });
-      }
-      const method = url.pathname.match(/^\/api\/(\w+)$/)?.[1];
-      if (req.method === "POST" && method && Object.hasOwn(shapes, method)) {
-        const args = z.object(shapes[method]).parse(JSON.parse((await body(req, 1024 * 1024)).toString() || "{}"));
-        return send(res, 200, await studio[method](args));
-      }
-      send(res, 404, { error: "Not found." });
-    } catch (err) {
-      const message = err instanceof z.ZodError ? err.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ") : err instanceof Error ? err.message : String(err);
-      send(res, 400, { error: message });
-    }
-  });
+  const { server, token } = createStudioHttpServer({ studio, config, onHandover });
+  const bindHost = config.host;
+  const bindPort = process.env.STUDIO_PORT ? config.port : PORT;
 
   const listen = () =>
     new Promise((ok) => {
       server.once("error", () => ok(false));
-      server.listen(PORT, "127.0.0.1", () => ok(true));
+      server.listen(bindPort, bindHost, () => ok(true));
     });
   const own = () => {
     mkdirSync(HOME, { recursive: true });
@@ -138,12 +240,9 @@ export async function startServer(studio, { onHandover = () => {} } = {}) {
     return "owner";
   };
   if (await listen()) return own();
-  // Something holds the port. Two processes driving the same Flow tab with separate queues could generate, and
-  // charge for, the same shot twice, so a sibling that is merely slow to answer is still deferred to.
   for (let attempt = 0; attempt < 6; attempt++) {
     const other = await health();
     if (other?.name === NAME) {
-      // An owner without a version predates handovers; one with older code and nothing queued gives way.
       if (typeof other.version === "number" && other.version < VERSION && !other.busy && (await requestHandover())) {
         for (let i = 0; i < 10; i++) {
           if (await listen()) return own();
@@ -158,7 +257,6 @@ export async function startServer(studio, { onHandover = () => {} } = {}) {
   return "client";
 }
 
-// True when nothing answers on the panel port any more, so the owner has gone and its place is free.
 export async function ownerGone() {
   return (await health()) === null;
 }
@@ -170,12 +268,10 @@ async function forward(method, args) {
     body: JSON.stringify(args ?? {}),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error ?? `The Flow Studio process that owns Flow answered ${res.status}.`);
+  if (!res.ok) throw new Error(data.error?.message ?? data.error ?? `The Flow Studio process that owns Flow answered ${res.status}.`);
   return data;
 }
 
-// Stands in for a Studio when another process owns Flow. Waits are kept short so no single request outlives the
-// HTTP client's patience.
 export function remoteStudio() {
   return new Proxy({}, {
     get: (_, method) => (args) => (method === "wait" ? forward("wait", { ...args, timeout_seconds: Math.min(args?.timeout_seconds ?? 40, 60) }) : forward(method, args)),
