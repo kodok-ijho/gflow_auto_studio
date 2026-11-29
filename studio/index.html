@@ -323,7 +323,8 @@ if (location.protocol === "file:") document.body.innerHTML = '<p style="padding:
 async function api(method, args = {}) {
   const res = await fetch(`/api/${method}`, { method: "POST", headers: { "content-type": "application/json", "x-flow-token": TOKEN }, body: JSON.stringify(args) });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  const errMsg = typeof data.error === "string" ? data.error : data.error?.message;
+  if (!res.ok) throw new Error(errMsg || `Request failed (${res.status})`);
   return data;
 }
 async function upload(input) {
@@ -539,6 +540,7 @@ const actions = {
   async resumeBoard() {
     const saved = await api("storyboard", { project: project(), storyboard: readBoardForm() });
     fillBoard(saved);
+    if (!saved.scenes.length) return say("board-msg", "Belum ada scene. Klik '+ Add scene' terlebih dahulu.", "bad");
     const pending = saved.scenes.filter((s) => !s.done);
     if (!pending.length) return say("board-msg", "Every scene already has a clip.", "ok");
     const limit = pending.reduce((sum, s) => sum + (s.max_credits ?? 25), 0);
