@@ -1,0 +1,17 @@
+Usage: gflow auth [OPTIONS] [COMMAND] [ARGS]...
+
+  Manage Google sessions for Flow.
+
+  Bare `gflow auth` shows the profile inventory. If no profiles exist yet, it
+  kicks off `gflow auth login` automatically.
+
+Options:
+  --help  Show this message and exit.
+
+Commands:
+  list    List every profile and indicate the current default.
+  login   One-time interactive sign-in.
+  logout  Delete a profile's saved session (irreversible).
+  renew   Refresh saved sessions headlessly, without signing in again.
+  status  Show whether a profile has a saved session and verify it...
+  use     Set NAME as the default profile.

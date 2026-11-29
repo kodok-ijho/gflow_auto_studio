@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "package": "gflow-cli",
+  "pinnedVersion": "0.108.0",
+  "wheelSha256": "ea8345690428564ae350d1450c6c46b4a3b242e2f2486a2691d02c84a2e5d636",
+  "capturedAt": "2026-11-29T11:38:09.776Z",
+  "sourceClassification": "offline_discovery",
+  "accountProbed": false,
+  "paidInvocations": 0,
+  "commandsRun": [
+    "gflow --version",
+    "gflow --help",
+    "gflow capabilities --json",
+    "gflow image --help",
+    "gflow image t2i --help",
+    "gflow video --help",
+    "gflow video t2v --help",
+    "gflow video extend --help",
+    "gflow video edit --help",
+    "gflow video upscale --help",
+    "gflow credits --help",
+    "gflow data --help",
+    "gflow mcp --help",
+    "gflow auth --help",
+    "gflow doctor --help"
+  ],
+  "files": {
+    "version": "tests/fixtures/gflow/0.108.0/version.txt",
+    "rootHelp": "tests/fixtures/gflow/0.108.0/help-root.txt",
+    "capabilities": "tests/fixtures/gflow/0.108.0/capabilities.json",
+    "image": "tests/fixtures/gflow/0.108.0/help-image.txt",
+    "imageT2i": "tests/fixtures/gflow/0.108.0/help-image-t2i.txt",
+    "video": "tests/fixtures/gflow/0.108.0/help-video.txt",
+    "videoT2v": "tests/fixtures/gflow/0.108.0/help-video-t2v.txt",
+    "videoExtend": "tests/fixtures/gflow/0.108.0/help-video-extend.txt",
+    "videoEdit": "tests/fixtures/gflow/0.108.0/help-video-edit.txt",
+    "videoUpscale": "tests/fixtures/gflow/0.108.0/help-video-upscale.txt",
+    "credits": "tests/fixtures/gflow/0.108.0/help-credits.txt",
+    "data": "tests/fixtures/gflow/0.108.0/help-data.txt",
+    "mcp": "tests/fixtures/gflow/0.108.0/help-mcp.txt",
+    "auth": "tests/fixtures/gflow/0.108.0/help-auth.txt",
+    "doctor": "tests/fixtures/gflow/0.108.0/help-doctor.txt"
+  },
+  "subcommandFlags": {
+    "version": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": false,
+      "hasJsonFlag": false,
+      "hasNoSpendFlag": false
+    },
+    "rootHelp": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": false,
+      "hasJsonFlag": false,
+      "hasNoSpendFlag": false
+    },
+    "capabilities": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": true,
+      "hasJsonFlag": false,
+      "hasNoSpendFlag": false
+    },
+    "image": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": false,
+      "hasJsonFlag": false,
+      "hasNoSpendFlag": false
+    },
+    "imageT2i": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": false,
+      "hasJsonFlag": true,
+      "hasNoSpendFlag": false
+    },
+    "video": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": false,
+      "hasJsonFlag": false,
+      "hasNoSpendFlag": false
+    },
+    "videoT2v": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": true,
+      "hasJsonFlag": true,
+      "hasNoSpendFlag": false
+    },
+    "videoExtend": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": true,
+      "hasJsonFlag": true,
+      "hasNoSpendFlag": false
+    },
+    "videoEdit": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": true,
+      "hasJsonFlag": true,
+      "hasNoSpendFlag": false
+    },
+    "videoUpscale": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": false,
+      "hasJsonFlag": false,
+      "hasNoSpendFlag": false
+    },
+    "credits": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": false,
+      "hasJsonFlag": false,
+      "hasNoSpendFlag": false
+    },
+    "data": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": false,
+      "hasJsonFlag": false,
+      "hasNoSpendFlag": false
+    },
+    "mcp": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": false,
+      "hasJsonFlag": false,
+      "hasNoSpendFlag": false
+    },
+    "auth": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": false,
+      "hasJsonFlag": false,
+      "hasNoSpendFlag": false
+    },
+    "doctor": {
+      "exitCode": 0,
+      "hasMaxCreditsFlag": false,
+      "hasJsonFlag": true,
+      "hasNoSpendFlag": false
+    }
+  },
+  "notes": [
+    "gflow capabilities --json is an offline coarse matrix, NOT a live account probe.",
+    "Unknown or unverified flags/modes remain disabled until P6 read-only/live verification."
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "flow-studio",
+  "version": "0.1.0",
+  "description": "Local MCP server + control panel that drives Google Flow in its own browser profile, for Claude Code, Codex and Antigravity on Linux, macOS and Windows",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "flow-studio": "src/mcp.js"
+  },
+  "scripts": {
+    "start": "node src/mcp.js",
+    "login": "node src/login.js",
+    "studio": "node src/studio.js",
+    "register": "node src/register.js",
+    "check": "node scripts/check.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "kokoro-js": "^1.2.1",
+    "playwright-core": "^1.64.0",
+    "zod": "^4.6.7"
+  }
+}

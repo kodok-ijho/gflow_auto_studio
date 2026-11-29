@@ -1,0 +1,22 @@
+Usage: gflow video [OPTIONS] COMMAND [ARGS]...
+
+  Generate and manage videos via Google Flow Veo.
+
+Options:
+  --help  Show this message and exit.
+
+Commands:
+  assemble    Join local or catalog clips with optional audio tracks (credit-
+              free).
+  captions    Burn captions into a local video FILE (no Flow credits).
+  chain       Render a manifest of links into one continuous I2V chain.
+  edit        Edit a local video file or Flow clip UUID with PROMPT and...
+  extend      Continue an existing clip (costs credits).
+  gen         Generate a video; picks t2v, i2v or r2v from the inputs.
+  generate    Generate a video; picks t2v, i2v or r2v from the inputs.
+  i2v         Generate a video from an initial image + motion prompt.
+  r2v         Generate a video from reference images + prompt (ingredients).
+  t2v         Generate a video from a text prompt.
+  transcribe  Transcribe a local or catalog video FILE to SubRip (.srt).
+  upscale     Upscale a Flow-generated video to 4K/1080p (or export as 270p
+              GIF).

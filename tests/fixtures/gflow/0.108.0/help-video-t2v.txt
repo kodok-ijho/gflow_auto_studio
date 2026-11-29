@@ -1,0 +1,84 @@
+Usage: gflow video t2v [OPTIONS] PROMPT
+
+  Generate a video from a text prompt using Google Flow's Veo model.
+
+  Examples:
+    gflow video t2v "a golden sunset over mountains"
+    gflow video t2v "timelapse of a city" --aspect 16:9
+    gflow video t2v "portrait of a dancer" --out-dir ./videos
+
+  Tag a saved character by name inline with @Name, or pass its id with
+  --reference-entity. See docs/REFERENCE_STRATEGIES.md.
+
+Options:
+  --browser-visibility [auto|headless|headed]
+                                  Browser window policy; overrides
+                                  GFLOW_CLI_BROWSER_VISIBILITY. 'auto'
+                                  (default) mints headless and retries a not-
+                                  charged refusal once from a fresh headless
+                                  browser; shapes the direct path cannot send
+                                  open a visible browser. 'headed' always
+                                  shows the window. An explicit 'headless'
+                                  also runs Flow UI shapes headless, which is
+                                  unsupported.
+  --aspect [9:16|16:9]            Video aspect ratio (portrait 9:16 or
+                                  landscape 16:9).  [default: 9:16]
+  --model [omni-flash|omni-1.2-flash|omni-1.2|veo-lite|veo-fast|veo-quality|veo-lite-lp]
+                                  Video model. Omit to use Flow's current
+                                  default. omni-1.2-flash supports 3–15
+                                  seconds; omni-flash supports 4/6/8/10.
+  --duration [3|4|5|6|7|8|9|10|11|12|13|14|15]
+                                  Clip length: 3–15 by one second for
+                                  omni-1.2-flash; 4/6/8/10 for omni-flash;
+                                  4/6/8 for Veo 3.1. Omit for Flow's default
+                                  length. Refused pre-submit (no credits) when
+                                  your account's cohort renders no duration
+                                  control for the model.
+  --resolution [360p|720p]        Video resolution ('360p' or '720p'). Omit
+                                  for Flow's default. Only models whose
+                                  settings show a resolution row offer it
+                                  (Omni Flash 1.1/1.2); on any other model, or
+                                  on the labs editor, the run stops before
+                                  submit (exit 11), with no credits spent.
+  --count INTEGER RANGE           How many videos to generate (1-4). >1
+                                  multiplies credit cost.  [default: 1;
+                                  1<=x<=4]
+  --ui-mode [auto|classic|agentic]
+                                  Which Flow UI arm to require. Labs video
+                                  only has a classic driver: 'classic'/'auto'
+                                  verify the classic editor pre-submit (best-
+                                  effort DOM probe) and abort with exit 28 (no
+                                  credits spent) if it is unreachable;
+                                  'agentic' is not yet supported for video and
+                                  is rejected. An agent-only flow.google.com
+                                  composer (#799) is routed to its own driver
+                                  first, so t2v runs there. Overrides
+                                  GFLOW_CLI_UI_MODE.
+  --reference-entity TEXT         Flow CHARACTER entity id to reference for
+                                  character consistency (repeatable).
+  --reference-entity-name TEXT    Display name paired with --reference-entity.
+  --profile TEXT                  Profile name (overrides default).
+  --max-credits INTEGER RANGE     Refuse before submit if Flow's quote exceeds
+                                  this cap (default: GFLOW_CLI_MAX_CREDITS).
+                                  [x>=0]
+  --no-max-credits                Ignore GFLOW_CLI_MAX_CREDITS for this
+                                  command.
+  -t, --tool TEXT                 Apply a prompt tool before generating, e.g.
+                                  --tool creative-director or --tool creative-
+                                  director:style=cinema. Repeatable. Needs an
+                                  OpenAI-compatible endpoint via
+                                  GFLOW_CLI_LLM_API_KEY and/or
+                                  GFLOW_CLI_LLM_BASE_URL; falls back to the
+                                  original prompt if unconfigured or on error.
+  --project TEXT                  Generate in this existing Flow project id
+                                  instead of creating a scratch project.
+  --project-name, --project-title TEXT
+                                  Human-readable project title to use when
+                                  creating a fresh Flow project.
+  --out-dir DIRECTORY             Directory to save the generated mp4.
+                                  Defaults to tmp/.
+  --out-file FILE                 Explicit output file path for the generated
+                                  asset.
+  -o, --output [id|json|table]    Output format (json|table|id).
+  --json                          Machine-readable JSON (alias for -o json).
+  --help                          Show this message and exit.

@@ -1,0 +1,15 @@
+Usage: gflow credits [OPTIONS] COMMAND [ARGS]...
+
+  Show current Google Flow credit balances.
+
+  Reads the balance flow.google.com itself loads (the number in Flow's account
+  menu) directly, without a browser, when the profile's saved session is
+  accepted; otherwise opens flow.google.com in the profile's browser and reads
+  it there. Spends nothing. GFLOW_CLI_WIRE_READS=0 always uses the browser.
+
+Options:
+  --help  Show this message and exit.
+
+Commands:
+  list  Show credit balances for all saved profiles.
+  user  Show the credit balance for one profile.

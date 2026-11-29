@@ -1,0 +1,10 @@
+Usage: gflow mcp [OPTIONS] COMMAND [ARGS]...
+
+  Model Context Protocol server for IDE/agent integration.
+
+Options:
+  --help  Show this message and exit.
+
+Commands:
+  run    Start the MCP server over stdio transport.
+  setup  Auto-configure the gflow MCP server for a supported IDE/agent.

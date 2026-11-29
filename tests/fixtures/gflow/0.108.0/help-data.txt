@@ -1,0 +1,15 @@
+Usage: gflow data [OPTIONS] COMMAND [ARGS]...
+
+  Read and reconcile local gflow media history.
+
+Options:
+  --help  Show this message and exit.
+
+Commands:
+  download  Fetch an already-generated video from Flow by its media ID.
+  errors    Maintain the failed-operation history: export (archive) and...
+  list      List entries from the catalog.
+  media     Show local metadata for a media asset by its Flow media ID.
+  prune     Remove local_files rows whose paths no longer exist on disk.
+  stats     Summarize local usage from counters and catalog (#1164).
+  sync      Reconcile nameless catalog rows against remote Flow project...

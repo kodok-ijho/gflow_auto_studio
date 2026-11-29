@@ -1,0 +1,105 @@
+Usage: gflow image t2i [OPTIONS] [PROMPTS]...
+
+  Generate 1-4 images from a text prompt using Google Flow's Imagen / Nano
+  Banana models.
+
+  Examples:
+    gflow image t2i "a serene mountain lake at dawn"
+    gflow image t2i "prompt one" "prompt two" "prompt three"
+    gflow image t2i --prompts-file prompts.txt
+    cat prompts.txt | gflow image t2i --stdin
+    gflow image t2i "neon cyberpunk alley" --model nano-pro --aspect 16:9
+    gflow image t2i "variations of a logo" -n 4 --aspect 1:1
+
+  Tag a saved character/asset by name inline with @Name (same wire as
+  --reference-entity; use --ref for a one-off image). See
+  docs/REFERENCE_STRATEGIES.md.
+
+Options:
+  --browser-visibility [auto|headless|headed]
+                                  Browser window policy; overrides
+                                  GFLOW_CLI_BROWSER_VISIBILITY. 'auto'
+                                  (default) mints headless and retries a not-
+                                  charged refusal once from a fresh headless
+                                  browser; shapes the direct path cannot send
+                                  open a visible browser. 'headed' always
+                                  shows the window. An explicit 'headless'
+                                  also runs Flow UI shapes headless, which is
+                                  unsupported.
+  --prompts-file PATH             Read prompts from a UTF-8 text file: one
+                                  prompt per non-empty line; whole-line #
+                                  comments skipped.
+  --stdin                         Read prompts from stdin using the same
+                                  format as --prompts-file.
+  --continue-on-error / --fail-fast
+                                  In multi-prompt mode, continue after per-
+                                  prompt failures or stop at the first
+                                  failure.  [default: continue-on-error]
+  --jitter TEXT                   Anti-bot pause between prompt submissions in
+                                  multi-prompt runs: 'MIN-MAX' seconds (e.g.
+                                  10-30), a single number for 0-N, or 0 to
+                                  disable. Defaults to a small 0.5-1.5;
+                                  GFLOW_CLI_JITTER_RANGE overrides the
+                                  default. Widen if runs start hitting WAF
+                                  403s.
+  --model [nano2|nano21|nano2.1|nano-2.1|nano-pro|nano2-lite|image4|imagen4]
+                                  Image model alias.  [default: nano2]
+  --aspect [9:16|16:9|1:1|4:3|3:4]
+                                  Image aspect ratio.  [default: 9:16]
+  -n, --count INTEGER RANGE       How many images to generate (1-4).
+                                  [default: 1; 1<=x<=4]
+  --out DIRECTORY                 Directory to write generated PNGs. When
+                                  omitted, files land under
+                                  <output_dir>/images/<YYYY-MM-DD>/ (date-
+                                  partitioned). When provided, files are
+                                  written flat as <dir>/<media_name>_<n>.png.
+  --out-file FILE                 Explicit output file path for the generated
+                                  asset.
+  --profile TEXT                  Profile name (overrides default).
+  -t, --tool TEXT                 Apply a prompt tool before generating, e.g.
+                                  --tool creative-director or --tool creative-
+                                  director:style=cinema. Repeatable. Needs an
+                                  OpenAI-compatible endpoint via
+                                  GFLOW_CLI_LLM_API_KEY and/or
+                                  GFLOW_CLI_LLM_BASE_URL; falls back to the
+                                  original prompt if unconfigured or on error.
+  --transport [ui_automation|direct_http]
+                                  Override transport strategy. Falls back to
+                                  GFLOW_CLI_TRANSPORT env var or built-in
+                                  default (direct_http; ui_automation is the
+                                  kill switch). Set
+                                  GFLOW_CLI_EXPERIMENTAL_TRANSPORTS=1 to
+                                  enable evaluate_fetch/bearer/sapisidhash.
+  --project TEXT                  Generate in this existing Flow project id
+                                  instead of creating a scratch project.
+                                  Required to reference locked entities/assets
+                                  that live in a specific project. With
+                                  several prompts, every prompt runs in it.
+  --project-name, --project-title TEXT
+                                  Human-readable project title to use when
+                                  creating a fresh Flow project.
+  --reference-entity TEXT         Flow CHARACTER entity id to reference for
+                                  consistency (repeatable). The entity must
+                                  live in the --project you target. Single-
+                                  prompt only.
+  --reference-entity-name TEXT    Character display name paired with
+                                  --reference-entity (UI picker fallback).
+  -o, --output [id|json|table]    Output format (json|table|id).
+  --json                          Machine-readable JSON (alias for -o json).
+  -i, --instruction TEXT          Custom agent instruction to add or enable
+                                  (only in agentic mode).
+  --ui-mode [auto|classic|agentic]
+                                  Which Flow UI arm to require: 'classic'
+                                  (hard aspect controls), 'agentic' (chat
+                                  surface; needed for -i), or 'auto' (default)
+                                  — which resolves to classic, the only arm
+                                  that can satisfy an image request. gflow
+                                  switches to it and aborts (exit 28,
+                                  retryable) if it can't be reached. Overrides
+                                  GFLOW_CLI_UI_MODE. Single-prompt only.
+  --thinking-level [low|medium|high]
+                                  Image thinking level in Flow's settings
+                                  pane: 'low', 'medium', or 'high' (when
+                                  omitted, Flow's existing setting is left
+                                  untouched). Single-prompt only.
+  --help                          Show this message and exit.

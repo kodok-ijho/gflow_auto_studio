@@ -1,0 +1,17 @@
+Usage: gflow image [OPTIONS] COMMAND [ARGS]...
+
+  Upload and generate images via Google Flow Imagen.
+
+  Provides ``upload``, ``t2i``, and ``i2i``.
+
+Options:
+  --help  Show this message and exit.
+
+Commands:
+  batch     Batch-generate images from a manifest (max 5, shared project).
+  gen       Generate image(s); picks t2i or i2i from the inputs.
+  generate  Generate image(s); picks t2i or i2i from the inputs.
+  i2i       Generate image(s) from a prompt + one or more reference images.
+  t2i       Generate image(s) from a text prompt.
+  upload    Upload a local image into an ephemeral Flow project.
+  upscale   Upscale a platform-generated image to 2K or 4K.

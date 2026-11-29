@@ -1,0 +1,10 @@
+node_modules/
+projects/
+profile/
+.DS_Store
+.venv*/
+.superpowers/
+workspace/
+*.sqlite3*
+.env
+graphify-out/.vocab.txt

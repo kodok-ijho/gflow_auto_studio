@@ -1,0 +1,41 @@
+Usage: gflow video upscale [OPTIONS] MEDIA_ID
+
+  Upscale a Flow-generated video to 4K (Ultra, spends credits) or 1080p Full
+  HD, download it at 720p, or export as a 270p animated GIF and save it
+  locally.
+
+  MEDIA_ID is the UUID of a platform video — find one with `gflow data list
+  videos`.
+
+  Examples:
+    gflow video upscale <mediaId> --scale 4k
+    gflow video upscale <mediaId> --scale 1080p
+    gflow video upscale <mediaId> --scale 720p
+    gflow video upscale <mediaId> --scale 270p
+    gflow video upscale <mediaId> --scale 1080p --out ~/Downloads
+
+Options:
+  --browser-visibility [auto|headless|headed]
+                                  Browser window policy; overrides
+                                  GFLOW_CLI_BROWSER_VISIBILITY. 'auto'
+                                  (default) mints headless and retries a not-
+                                  charged refusal once from a fresh headless
+                                  browser; shapes the direct path cannot send
+                                  open a visible browser. 'headed' always
+                                  shows the window. An explicit 'headless'
+                                  also runs Flow UI shapes headless, which is
+                                  unsupported.
+  --scale [4k|1080p|720p|270p]    Target quality: 4k (Ultra 2160p upscale;
+                                  spends credits), 1080p (enhanced Full HD),
+                                  720p (the original download, or Flow's
+                                  upscale of a smaller original), or 270p
+                                  (animated GIF export). Flow lists only some
+                                  scales for some models; an unlisted one
+                                  exits 22.  [default: 1080p]
+  --out DIRECTORY                 Output directory (defaults to the configured
+                                  gflow output dir).
+  --project TEXT                  Project that owns the video. Resolved from
+                                  the local catalog when omitted; pass it
+                                  explicitly for videos gflow didn't record.
+  --profile TEXT                  Profile name (overrides default).
+  --help                          Show this message and exit.

@@ -1,0 +1,33 @@
+Usage: gflow [OPTIONS] COMMAND [ARGS]...
+
+  gflow — drive Google Flow Veo I2V from the terminal.
+
+Options:
+  -V, --version  Show the version and exit.
+  -v, --verbose  Verbose logging.
+  --help         Show this message and exit.
+
+Commands:
+  audio         Create local narration audio from text.
+  auth          Manage Google sessions for Flow.
+  cancel        Abort a queued job by id.
+  capabilities  Show what gflow can drive: yes / no / partial / unknown...
+  character     Manage Flow Character entities for a project.
+  credits       Show current Google Flow credit balances.
+  data          Read and reconcile local gflow media history.
+  docs          Browse gflow's own documentation.
+  doctor        Run read-only health checks over the catalog, database,...
+  image         Upload and generate images via Google Flow Imagen.
+  instructions  Manage a project's Agent-Mode brief (persistent...
+  mcp           Model Context Protocol server for IDE/agent integration.
+  media         Manage Flow media items (trash, restore).
+  models        List the image + video models, their aliases, and...
+  movie         Produce a multi-scene AI movie from a movie.toml project...
+  project       Manage Google Flow projects.
+  run           Execute a JSON-described batch of image generations...
+  scene         Compose ordered, trimmable video clips into a Flow Scene...
+  serve         Start the gflow MCP server over HTTP.
+  telemetry     Inspect and control usage counters and weekly uploads.
+  tools         Discover and run prompt tools.
+  update        Upgrade gflow-cli to the latest PyPI release.
+  video         Generate and manage videos via Google Flow Veo.

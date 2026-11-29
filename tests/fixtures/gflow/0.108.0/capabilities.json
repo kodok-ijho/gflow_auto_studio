@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "adapter": "flow-browser",
+  "host": "auto",
+  "capabilities": {
+    "generate.image": "partial",
+    "generate.video": "partial",
+    "submit.no_wait": "partial",
+    "status": "partial",
+    "wait": "partial",
+    "download": "partial",
+    "upload": "partial",
+    "abort.local": "partial",
+    "cancel.server": "no",
+    "idempotent_submit": "no",
+    "reconcile": "partial",
+    "credits.balance": "partial"
+  },
+  "notes": {
+    "generate.image": "Host is chosen per request from what Flow serves (not checked here). Requests gflow cannot drive on flow.google.com yet fall back to the labs driver only when Flow serves labs. flow.google.com: gflow drives text-to-image and image-to-image from local files (with @Character mentions), and references to images the catalog records in this --project (#913/#995). Not driven there yet (exit 36): Agent instructions, the image4 (Imagen 4) model, `image batch`, a Flow media UUID the catalog does not record in this --project, existing-image references mixed with local files, and a character given by id without a name. The agent-only composer (#799) takes text-to-image only.",
+    "generate.video": "Host is chosen per request from what Flow serves (not checked here). Requests gflow cannot drive on flow.google.com yet fall back to the labs driver only when Flow serves labs. flow.google.com: gflow drives text-to-video, image-to-video from a local --initial-frame, reference-to-video from local --ref files and/or a named character, single-clip video-to-video edit (`video edit` from a local video file with 0-5 local --ref files, or an existing clip UUID without --ref), and single-segment extend from a Flow media UUID or local video file (with optional --duration 3-10 and up to 3 local --ref images). Not driven there yet (exit 36): a frame or reference given by Flow media UUID or @Name, character references on t2v/i2v, a character given by id without a name, and extend chains, --scene and --seed. The agent-only composer (#799) takes text-to-video only. The billed video commands accept a per-command `--max-credits` cap (also `GFLOW_CLI_MAX_CREDITS`); gflow checks Flow's own pre-submit quote and refuses when it is unreadable or exceeds the cap (exit 45).",
+    "submit.no_wait": "MCP only: wait=false on the generate tools returns a task id, polled with tasks/get, which needs a client with the SEP-2663 Tasks extension. The CLI has no --no-wait yet (#1194).",
+    "status": "MCP only: tasks/get reports a wait=false task (a client with the SEP-2663 Tasks extension). No CLI `status <id>` yet (#1194).",
+    "wait": "CLI generation commands block until done; MCP tasks/get carries the result once a wait=false task finishes. No CLI `wait <id>` yet (#1194).",
+    "download": "Generation commands download on completion. `gflow data download` (MCP gflow_download_media) recovers a failed video download only; an image media id is refused (exit 11, #877).",
+    "upload": "`gflow image upload` uploads one image and prints its asset id (CLI only); the MCP generate tools upload local reference paths themselves. No top-level `upload` yet (#1200). flow.google.com: an uploaded id is not taken as a video frame or reference (exit 36), and as an image reference only when the catalog records it in the same --project (#995).",
+    "abort.local": "Ctrl-C stops a CLI run; `gflow cancel <id>` and MCP tasks/cancel (a client with the SEP-2663 Tasks extension) abort a queued wait=false job (#1198). None of them stops a generation Flow already accepted, which may still be charged.",
+    "cancel.server": "gflow cannot cancel a generation Flow has accepted; it runs and may still be charged.",
+    "idempotent_submit": "A retried submit is a new generation and may be charged again.",
+    "reconcile": "`gflow data sync --names` refreshes catalog names and presence from Flow (CLI only, #543). No `reconcile <id>` yet (#1199).",
+    "credits.balance": "The Veo video-credit balance only, read from flow.google.com's balance reply in the profile's browser (#795): `gflow credits`, MCP gflow_get_credits. Image models use separate per-model daily quotas gflow does not read; tier fields are null."
+  }
+}

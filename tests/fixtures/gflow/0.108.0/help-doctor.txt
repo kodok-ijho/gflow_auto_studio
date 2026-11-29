@@ -1,0 +1,14 @@
+Usage: gflow doctor [OPTIONS]
+
+  Run read-only health checks over the catalog, database, and environment.
+
+  Diagnoses, never heals: nothing is migrated, repaired, or written. Unless
+  disabled (GFLOW_CLI_WIRE_READS=0), it also sends one GET and two POSTs to
+  flow.google.com with the default profile: one checks the direct credits
+  read, the other compares Flow's model catalog with gflow's model list. Exit
+  code 0 when clean, 33 when any warn/fail finding is reported.
+
+Options:
+  -o, --output [json|table]  Output format (json|table; json is experimental).
+  --json                     Machine-readable JSON (alias for -o json).
+  --help                     Show this message and exit.
