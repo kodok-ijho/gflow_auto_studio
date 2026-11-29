@@ -18,6 +18,7 @@ Baseline inspected 28 November 2026. Project target repository: https://github.c
 | ADR-11 | Keep UI existing structure first, CSS tokens and responsive layouts | Minimize fork maintenance | Modernize incrementally; no UI clone of proprietary Flow |
 | ADR-12 | Multi-extend not promised | Current gflow migration limitations | Sequential 1-hop orchestration only if validated, else native extend blocked or explicitly chain |
 | ADR-13 | Additional providers later by same contract | ParkSangGwon native Scene Builder useful reference | No new provider integration in core v1 unless prioritized; don't fuse browser profiles |
+| ADR-14 | AI Story Studio mandatory v1 (user approved) | Ide ke production plan penuh; separate Creative Engine with mock/OpenAI/Gemini/local/MCP handoff | Structured proposal, review/revision/apply; no auto render, consent and API usage separate; new gate tests |
 
 ## Source snapshots
 - Flow Studio: https://github.com/bakhtiarrifai/flow-studio ; inspected default main commit `ed709b08f9506757f95c5dbcb69bf6215149cf0d` (23 Nov 2026). Package declares Node >=22, Playwright Core, MCP SDK, Zod; panel is studio/index.html; src/core.js owns jobs; src/server.js shares a local controller across processes; src/flow.js manages browser operations; src/storyboard.js handles board JSON; assemble/captions/narrate/media modules. README documents continuation via last-frame extraction (not native extend), local panel and audio/captions. Linux tested by upstream, Windows/macOS not fully validated upstream. See https://github.com/bakhtiarrifai/flow-studio/blob/main/README.md and files under same repository.
@@ -45,3 +46,6 @@ Licenses: retain copyright notices + MIT text from both repos; third-party FFmpe
 
 ## Open validation, not blockers for implementation
 Live Google account availability, capability per host/model, real costs, availability of characters/upscale/edit, repeated extend source handles, exact provider result schema/command flags, Windows/macOS path/FFmpeg compatibility. Mock fallback tests first; no guesses used to spend.
+
+## v1.2 decision notes (29 November 2026)
+AI Story Studio is promoted from backlog FR-19 to Must by operator approval. ADR-14 preserves existing render workflow. Provider adapter shapes and actual SDK APIs are implementation target, not verified upstream service claims; pin SDK/model capabilities in P0. Credential and live charge permission remain separately required. No source code implemented in this documentation change.

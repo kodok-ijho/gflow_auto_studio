@@ -1,17 +1,18 @@
 # AI Video Studio — Dokumentasi Pengembangan
 
-**Baseline v1.1 · 28 November 2026 · Documentation-first**
+**Baseline v1.2 · 29 November 2026 · Documentation-first**
 
 Blueprint aplikasi produksi video AI berbasis Google Flow untuk pengguna individual dan AI coding agents. Aplikasi difork dari Flow Studio (bakhtiarrifai), mengintegrasikan gflow-cli (ffroliva) sebagai engine utama, serta mempertahankan kemampuan native Flow Studio sebagai engine alternatif yang dipilih secara sadar. Bukan aplikasi yang sudah selesai atau integrasi resmi Google.
 
 ## Product vision
-Satu workspace lokal untuk mengelola naskah, karakter, storyboard, still, video, native extend, audio, subtitle, review, dan export MP4. Pengguna tetap mengendalikan kredit Google Flow. Produk mempermudah produksi video seperti iklan, edukasi, video tugas sekolah, dan konten pendek.
+Satu workspace lokal dari prompt ide awal hingga video final. AI Story Studio adalah fitur wajib v1: menghasilkan proposal cerita, karakter, environment, storyboard dan prompt/production plan, lalu review dan apply. Workspace mengelola naskah, karakter, storyboard, still, video, native extend, audio, subtitle, review, dan export MP4. Pengguna tetap mengendalikan kredit Google Flow. Produk mempermudah produksi video seperti iklan, edukasi, video tugas sekolah, dan konten pendek.
 
 ## Keputusan baseline
 - Local-first, satu workspace dan satu operator; web panel localhost, bukan SaaS.
 - Node.js >=22 (sesuai upstream), Python >=3.11 untuk gflow-cli; browser dengan akun Google pengguna; FFmpeg/ffprobe.
 - UI clean minimalist, desktop lengkap, mobile responsif untuk review/monitoring; rendering berjalan di host.
-- Satu controller, satu antrean render per akun, satu ledger kredit; adapter engine terisolasi.
+- Dua engine terpisah: Creative Engine (mock, OpenAI, Gemini, local/Ollama, MCP handoff) untuk structured planning dan Generation Engine (gflow/legacy) untuk rendering. Creative cost terpisah dari kredit Flow; login Google tidak dibutuhkan untuk planning.
+- Satu controller, satu antrean render per akun, satu ledger kredit Flow; adapter engine terisolasi.
 - gflow-cli eksternal, versi awal yang dikaji 0.108.0; verifikasi CLI & capabilities terhadap versi terpasang, jangan menebak flag.
 - Native Extend dan last-frame chaining adalah mode berbeda. Dukungan bergantung akun, model, frontend, dan versi engine. Jangan menjanjikan multi-extend sebelum pengujian.
 - Tidak ada paid test otomatis. Default mock mode, tidak meminta password/OTP/token di aplikasi.
@@ -23,6 +24,7 @@ Satu workspace lokal untuk mengelola naskah, karakter, storyboard, still, video,
 |---|---|
 | [AGENTS.md](AGENTS.md) | Instruksi tunggal untuk coding agent; gate dan DoD |
 | [PRD](docs/PRD.md) | Sasaran, scope, persona, user journeys, requirements |
+| [AI-STORY-STUDIO](docs/AI-STORY-STUDIO.md) | Prompt-to-production, provider, revisi, apply dan guard biaya |
 | [SYSTEM-DESIGN](docs/SYSTEM-DESIGN.md) | Arsitektur, stack, module map, sequence, persistence |
 | [UI-UX](docs/UI-UX.md) | IA, screen specs, interaction, responsive, accessibility |
 | [DESIGN-SYSTEM](docs/DESIGN-SYSTEM.md) | Design tokens dan komponen |
@@ -39,15 +41,20 @@ Satu workspace lokal untuk mengelola naskah, karakter, storyboard, still, video,
 | [DEPLOYMENT-OPERATIONS](docs/DEPLOYMENT-OPERATIONS.md) | Local install, config, backup, troubleshooting |
 | [DECISIONS-SOURCES](docs/DECISIONS-SOURCES.md) | ADR, upstream snapshots, risiko, batasan aktual |
 | [TRACEABILITY](docs/TRACEABILITY.md) | Requirement-to-task-to-test |
-| [contracts/schema.sql](contracts/schema.sql) | SQLite draft v1 yang dapat diuji |
+| [contracts/schema.sql](contracts/schema.sql) | SQLite draft schema v2 yang dapat diuji |
 | [contracts/engine-contract.d.ts](contracts/engine-contract.d.ts) | Interface TypeScript untuk boundary Node/engine |
+| [contracts/migrations/002-creative.sql](contracts/migrations/002-creative.sql) | Additive migration creative tables dari schema v1 |
+| [contracts/creative-engine-contract.d.ts](contracts/creative-engine-contract.d.ts) | Adapter creative LLM/MCP boundary |
+| [contracts/story-plan.schema.json](contracts/story-plan.schema.json) | JSON Schema proposal AI |
+| [examples/story-brief.example.json](examples/story-brief.example.json) | Brief awal contoh |
+| [examples/story-plan.example.json](examples/story-plan.example.json) | Structured plan contoh |
 | [examples/storyboard.example.json](examples/storyboard.example.json) | Contoh film latihan |
 | [examples/.env.example](examples/.env.example) | Konfigurasi mock yang aman |
 | [VALIDATION.md](VALIDATION.md) | Hasil pemeriksaan paket dan batasan |
 
 ## Handoff
 1. Gunakan repo target gflow_auto_studio. Import source upstream ke target di P0 tanpa reset/overwrite docs. README upstream dapat dipertahankan menjadi UPSTREAM-README.md.
-2. Baca AGENTS.md, PRD, DECISIONS-SOURCES, SYSTEM-DESIGN, ENGINE-INTEGRATION dan ROADMAP.
+2. Baca AGENTS.md, PRD, AI-STORY-STUDIO, DECISIONS-SOURCES, SYSTEM-DESIGN, ENGINE-INTEGRATION dan ROADMAP.
 3. Jalankan fase P0 discovery dan mock contract sebelum coding fitur berbayar. Pertahankan fitur yang existing dan jalankan baseline test.
 4. Implementasikan urutan roadmap, jalankan seluruh mandatory use case per PHASE-EXIT-TESTS.md, simpan phase report; hanya lanjut jika gate PASS. Persiapkan manual smoke checklist.
 5. User baru dibutuhkan untuk login Google, otorisasi transaksi kredit, approval perubahan scope atau konfigurasi eksternal yang diperlukan.

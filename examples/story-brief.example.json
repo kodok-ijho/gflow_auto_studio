@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "prompt": "Buat iklan layanan masyarakat pendek tentang siswa yang membersihkan sampah di teras dan mengajak menjaga kebersihan.",
+  "aspect": "16:9",
+  "target_duration_ms": 31000,
+  "language": "id-ID",
+  "title": "Lingkungan Bersih",
+  "audience": "keluarga",
+  "purpose": "edukasi",
+  "style": "cinematic natural",
+  "tone": "hangat, optimistis",
+  "constraints": [
+    "Karakter fiktif",
+    "Lokasi sama pada shot bersambung",
+    "Tidak menggunakan materi nyata tanpa izin"
+  ]
+}

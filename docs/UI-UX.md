@@ -8,7 +8,7 @@ Desktop full workspace; mobile compact review/monitoring. User never needs to kn
 Studio
   Home / Projects
   Project workspace
-    Overview | Script | Storyboard | Characters | Media | Timeline | Export
+    Overview | AI Story Studio | Script | Storyboard | Characters | Media | Timeline | Export
   Production Queue
   Credits & Activity
   Settings
@@ -22,6 +22,7 @@ Global: project switcher, mock/live badge, account status, credit snapshot+times
 | Onboarding | workspace location, mock vs live, toolchain status | start in mock, diagnostics; enable provider, manual login, account mapping; offline usable |
 | Projects | compact list/card, aspect, scenes, progress, updated | create/import, rename/archive/restore; filters; empty CTA |
 | Workspace Overview | project metadata, timeline length estimate/actual, rendered/total, spend/remaining/holds | project cap, open board, next action; unknown cost warning |
+| AI Story Studio | brief composer; model/provider picker, five review tabs | generate proposal, editable sections, AI refine by scope, diff/revert, validate & apply; no render |
 | Script | text editor, scene sections | save/import text, create ordered shots manually; revision; AI suggestions P2 |
 | Storyboard | ordered scene cards, shot thumbnails, status, mode, target time, take count | reorder drag + keyboard arrows, duplicate/revise, prompt, references, queue prepare |
 | Shot inspector | prompt, mode selector, character/references, model/duration/aspect/count | validate live constraints; conditional fields; quote preview, submit review |
@@ -75,3 +76,12 @@ Focus visible, semantic heading/landmark, modal focus trap and restore; keyboard
 - All spending requires explicit approval from UI; MCP preparation only can produce review links.
 - Every disabled feature has reason and path forward; native extend and chaining visually distinct.
 - No unlabeled controls or color-only status; no horizontal scroll on 360px except deliberate timeline with alternative list.
+
+## 9. AI Story Studio screen specification (mandatory)
+Entry: project navigation **AI Story Studio**, Home primary CTA "Buat dari ide", empty board secondary "Generate production plan". Default mock visible.
+- Brief form: free text multiline (mandatory), title, purpose/audience, style/tone, language, aspect, target duration, constraints; optional project context inclusion. Provider selector shows readiness, model, mock/local/remote/MCP, separate token budget and cost notice. Draft autosave; CTA "Buat Proposal AI" (planning only).
+- Review wizard: Cerita (synopsis, beats, dialog/narration); Karakter (appearance, wardrobe, personality, voice, sheet prompt, reference placeholder); Set & Environment (props/light/image prompt); Storyboard (scene/shot cards, storyboard still prompt, duration, camera/action/audio); Prompts & Production (generation prompt, suggested mode/model, dependency, reference requirements, duration/capability warning; estimated credits unknown until real quote). Desktop split review/inspector; mobile one tab at a time, cards, sticky footer.
+- Action "Revisi dengan AI" accepts instruction + scope; show old/new diff, lock fields, locally edit and Save Draft. Revisions history/revert by creating revision. Never replace unsaved work silently. Show invalid proposal, missing credential, local model offline, malformed output, timeout/unknown usage and fix action. Do not show generated imagery before image assets exist.
+- Apply dialog displays project version, count of new/changed scenes/shots/characters, append default, explicit existing draft replacement review if offered. CTA "Terapkan ke Storyboard" — no render/no Flow charge. Result links to board and asset plan; generation buttons "Siapkan character sheet" / "Siapkan gambar storyboard" / "Siapkan render" invoke existing quote/approve workflow. Any remote planning consent dialog displays destination/provider/model, text being sent, possible separate API expense, token caps, expiry; no global authorization by default.
+- Settings adds **Creative providers** tab (non-secret model/provider/config status; secure key setup outside DB, local endpoint loopback, no auto provider switch); Google Flow connection remains separate.
+Acceptance: create from one prompt without Google login using mock; edit/section refine, apply valid plan exactly once and show placeholders; duplicate/stale/rejected apply no board mutation; accessibility requirements remain.

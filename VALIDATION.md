@@ -1,18 +1,16 @@
-# Document package validation
+# Documentation validation — v1.2
 
-Date: 28 November 2026. Documentation and reference contracts only; no application code or live integration delivered.
+Date: 29 November 2026. Documentation and reference contracts only; no application code or live integration delivered.
 
-## Checks
-- Markdown inventory and all relative links: checked.
-- PRD requirements, roadmap tasks, QA IDs and phase-exit manifest IDs: checked against document tables.
-- Phase gate rules are specifications; no actual phase passed yet.
-- SQLite draft schema: executed in a clean in-memory SQLite database; integrity and foreign-key checks; representative records and duplicate-approval constraint.
-- Storyboard example: parsed JSON; references resolved; shot dependency order and planned duration sum checked.
-- Archive: ZIP integrity and expected files checked.
+## Static checks
+- PRD 33 requirements, roadmap tasks, QA and 52 phase-exit use-case IDs aligned with manifest; local links verified.
+- SQLite full schema v2 and additive v1→v2 migration exercised in clean in-memory DB; prior sample project retained, FK/integrity checks.
+- StoryPlan example checked against JSON Schema and semantic checks (unique IDs, resolved refs and forward-free dependencies, target duration); storyboard sample valid.
+- Contract TypeScript definitions target interface; compiler/runtime implementation deferred to P0.
+- All mandatory UCs remain NOT_RUN. Static checks are not phase-gate or live provider execution.
 
 ## Not validated
-- TypeScript declaration is a target interface; implementation/compiler validation is deferred to P0.
-- No application source import, package install, real browser session, Google account login, video/image render, credit deduction, platform smoke test, or deployed web UI.
-- Engine provider capabilities, prices and command flags are account/version-specific. Upstream snapshots in DECISIONS-SOURCES; P0/P6 verify exact runtime.
-- No promise that all operations work on every account or that multi-segment native Extend is supported. Unsupported/unknown modes must fail closed; mock release remains usable.
-- Requirements and API/schema may evolve in implementation via ADR and migration; user has not approved additional scope or live credit usage.
+- No upstream app source import, installed engine/SDK, actual Google or creative-provider login, API charge, render, platform smoke, or deployment.
+- Creative provider adapter behavior, available SDK flags/models and actual Flow capabilities/price depend on runtime. P0/P6 verify; no credentials required P0–P5 mock.
+- No promise multi-segment native Extend across accounts; unsupported modes disabled.
+- v1.2 user-approved feature addition: AI Story Studio mandatory (FR-19–22), separate cost/consent. Google Flow rendering requires distinct login/approval.

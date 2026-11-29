@@ -41,4 +41,7 @@ Typography system font Inter if already bundled, fallback system-ui, no mandator
 150–220ms simple transitions; disable in prefers-reduced-motion. No skeleton shimmer when reduced motion. Thumbnails aspect contain, 16:9/9:16 badges; preview media not stretched. Use object URL/local endpoint; revoke as needed.
 
 ## UX copy examples
-"Siapkan render" (no spend), "Setujui maksimum 25 kredit" (only if verified), "Menunggu login", "Butuh rekonsiliasi", "Extend asli tidak tersedia di akun ini", "Buat draft chaining". Credit counts never presented as official universal price. Use Indonesian first, EN tech terms when clear. 
+"Siapkan render" (no spend), "Setujui maksimum 25 kredit" (only if verified), "Menunggu login", "Butuh rekonsiliasi", "Extend asli tidak tersedia di akun ini", "Buat draft chaining". Credit counts never presented as official universal price. Use Indonesian first, EN tech terms when clear.
+
+## Creative-specific components
+BriefComposer (multiline, select/range and draft state), ProviderBadge (Mock/Local/Cloud/MCP + readiness), ProposalTabs (5 tabs with completeness/error counters), RevisionDiff (old/new, lock indicators, revert), PlannedAssetCard (placeholder/reference role/prompt; no synthetic "ready" badge), ShotPlanCard (target duration/mode suggestion/blocked dependency), CreativeConsentCard (destination, model, input preview, token cap, possible separate cost), ApplyPlanDialog (append/revise selection, count and warning). Distinguish "proposal siap" from "media selesai" by label/icon. Use existing tokens, accessible controls and mobile one-column review.

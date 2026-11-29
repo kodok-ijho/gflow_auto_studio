@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "title": "Lingkungan Bersih",
+  "synopsis": "Siswa melihat sampah, mengambilnya, membuang, kemudian mengajak menjaga kebersihan.",
+  "story_beats": [
+    "Melihat sampah",
+    "Bertindak",
+    "Membuang dengan benar",
+    "Ajakan"
+  ],
+  "script": "Siswa melihat sampah, membungkuk, membawa sampah ke tempat sampah. Narasi: Mari buang sampah pada tempatnya.",
+  "aspect": "16:9",
+  "target_duration_ms": 31000,
+  "language": "id-ID",
+  "characters": [
+    {
+      "id": "char_student",
+      "name": "Siswa Demo",
+      "appearance": "Siswa fiktif, rambut hitam pendek, ekspresi ramah",
+      "wardrobe": "Seragam sekolah biru sederhana tanpa logo",
+      "personality": "Peduli dan sopan",
+      "voice": "Suara narator Indonesia, hangat; referensi suara belum dipilih",
+      "character_sheet_prompt": "Cinematic realistic fictional school student, neutral studio backdrop, front, side, rear and expression reference views, consistent blue uniform."
+    }
+  ],
+  "environments": [
+    {
+      "id": "env_porch",
+      "name": "Teras rumah",
+      "description": "Teras dan kebun kecil di pagi hari",
+      "lighting": "soft warm natural morning light",
+      "props": [
+        "sampah plastik",
+        "tempat sampah hijau"
+      ],
+      "image_prompt": "Wide reference photo of a modest Indonesian home porch and a clean garden, morning, fictional set."
+    }
+  ],
+  "scenes": [
+    {
+      "id": "scene_porch",
+      "title": "Teras",
+      "ordinal": 0,
+      "summary": "Tindakan dan penutup",
+      "shots": [
+        {
+          "id": "shot_1",
+          "title": "Pembuka",
+          "ordinal": 0,
+          "duration_ms": 8000,
+          "framing": "wide shot",
+          "camera": "Wide static camera",
+          "action": "Student notices plastic litter on the porch",
+          "visuals": "Consistent fictional student, blue clothes, same morning porch.",
+          "audio": {
+            "dialogue": "",
+            "narration": "",
+            "ambient": "Morning ambience"
+          },
+          "prompt": "Cinematic realistic scene. Student notices plastic litter on the porch. Wide static camera. Maintain consistent wardrobe and setting.",
+          "storyboard_image_prompt": "Storyboard still: Student notices plastic litter on the porch, Wide static camera.",
+          "mode_suggestion": "r2v",
+          "character_ids": [
+            "char_student"
+          ],
+          "environment_ids": [
+            "env_porch"
+          ],
+          "reference_requirements": [
+            {
+              "role": "character",
+              "description": "Selected character reference after generation/import",
+              "draft_entity_id": "char_student"
+            },
+            {
+              "role": "background",
+              "description": "Selected environment reference",
+              "draft_entity_id": "env_porch"
+            }
+          ]
+        },
+        {
+          "id": "shot_2",
+          "title": "Mengambil",
+          "ordinal": 1,
+          "duration_ms": 7000,
+          "framing": "medium shot",
+          "camera": "Continue camera motion",
+          "action": "Student bends and picks up litter",
+          "visuals": "Consistent fictional student, blue clothes, same morning porch.",
+          "audio": {
+            "dialogue": "",
+            "narration": "",
+            "ambient": "Morning ambience"
+          },
+          "prompt": "Cinematic realistic scene. Student bends and picks up litter. Continue camera motion. Maintain consistent wardrobe and setting.",
+          "storyboard_image_prompt": "Storyboard still: Student bends and picks up litter, Continue camera motion.",
+          "mode_suggestion": "native_extend",
+          "character_ids": [
+            "char_student"
+          ],
+          "environment_ids": [
+            "env_porch"
+          ],
+          "source_shot_id": "shot_1",
+          "reference_requirements": [
+            {
+              "role": "source_video",
+              "description": "Selected prior take in same Flow project"
+            }
+          ]
+        },
+        {
+          "id": "shot_3",
+          "title": "Membuang",
+          "ordinal": 2,
+          "duration_ms": 8000,
+          "framing": "medium shot",
+          "camera": "Tracking camera",
+          "action": "Student walks to bin and drops litter",
+          "visuals": "Consistent fictional student, blue clothes, same morning porch.",
+          "audio": {
+            "dialogue": "",
+            "narration": "",
+            "ambient": "Morning ambience"
+          },
+          "prompt": "Cinematic realistic scene. Student walks to bin and drops litter. Tracking camera. Maintain consistent wardrobe and setting.",
+          "storyboard_image_prompt": "Storyboard still: Student walks to bin and drops litter, Tracking camera.",
+          "mode_suggestion": "frame_chain",
+          "character_ids": [
+            "char_student"
+          ],
+          "environment_ids": [
+            "env_porch"
+          ],
+          "source_shot_id": "shot_2",
+          "reference_requirements": [
+            {
+              "role": "first_frame",
+              "description": "Extract last frame or select keyframe after review"
+            }
+          ]
+        },
+        {
+          "id": "shot_4",
+          "title": "Ajakan",
+          "ordinal": 3,
+          "duration_ms": 8000,
+          "framing": "medium shot",
+          "camera": "Medium still camera",
+          "action": "Student smiles after tidying",
+          "visuals": "Consistent fictional student, blue clothes, same morning porch.",
+          "audio": {
+            "dialogue": "",
+            "narration": "Mari buang sampah pada tempatnya.",
+            "ambient": "Morning ambience"
+          },
+          "prompt": "Cinematic realistic scene. Student smiles after tidying. Medium still camera. Maintain consistent wardrobe and setting.",
+          "storyboard_image_prompt": "Storyboard still: Student smiles after tidying, Medium still camera.",
+          "mode_suggestion": "i2v",
+          "character_ids": [
+            "char_student"
+          ],
+          "environment_ids": [
+            "env_porch"
+          ],
+          "reference_requirements": [
+            {
+              "role": "first_frame",
+              "description": "Extract last frame or select keyframe after review"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "Asset IDs are draft placeholders; references not yet generated."
+  ],
+  "warnings": [
+    "Native Extend capability and duration must be verified for the actual Flow account."
+  ]
+}

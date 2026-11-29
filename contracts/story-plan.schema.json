@@ -1,0 +1,404 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Story Studio Story Plan v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "title",
+    "synopsis",
+    "story_beats",
+    "script",
+    "aspect",
+    "target_duration_ms",
+    "language",
+    "characters",
+    "environments",
+    "scenes",
+    "assumptions",
+    "warnings"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "synopsis": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "story_beats": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 40,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    },
+    "script": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32000
+    },
+    "aspect": {
+      "enum": [
+        "16:9",
+        "9:16"
+      ]
+    },
+    "target_duration_ms": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 1800000
+    },
+    "language": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 40
+    },
+    "characters": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/character"
+      }
+    },
+    "environments": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/environment"
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 40,
+      "items": {
+        "$ref": "#/$defs/scene"
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "string",
+        "maxLength": 1000
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "string",
+        "maxLength": 1000
+      }
+    }
+  },
+  "$defs": {
+    "draftId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+    },
+    "character": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "appearance",
+        "wardrobe",
+        "personality",
+        "voice",
+        "character_sheet_prompt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/draftId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "appearance": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "wardrobe": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "personality": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "voice": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "character_sheet_prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "description",
+        "lighting",
+        "props",
+        "image_prompt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/draftId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "lighting": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "props": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "image_prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "ordinal",
+        "summary",
+        "shots"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/draftId"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 39
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "shots": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/shot"
+          }
+        }
+      }
+    },
+    "shot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "ordinal",
+        "duration_ms",
+        "framing",
+        "camera",
+        "action",
+        "visuals",
+        "audio",
+        "prompt",
+        "storyboard_image_prompt",
+        "mode_suggestion",
+        "character_ids",
+        "environment_ids",
+        "reference_requirements"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/draftId"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 39
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 60000
+        },
+        "framing": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "camera": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "visuals": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "audio": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "dialogue",
+            "narration",
+            "ambient"
+          ],
+          "properties": {
+            "dialogue": {
+              "type": "string",
+              "maxLength": 3000
+            },
+            "narration": {
+              "type": "string",
+              "maxLength": 3000
+            },
+            "ambient": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          }
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "storyboard_image_prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "mode_suggestion": {
+          "enum": [
+            "t2v",
+            "i2v",
+            "r2v",
+            "native_extend",
+            "frame_chain"
+          ]
+        },
+        "model_suggestion": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "character_ids": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/draftId"
+          }
+        },
+        "environment_ids": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/draftId"
+          }
+        },
+        "source_shot_id": {
+          "$ref": "#/$defs/draftId"
+        },
+        "reference_requirements": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "role",
+              "description"
+            ],
+            "properties": {
+              "role": {
+                "enum": [
+                  "character",
+                  "background",
+                  "prop",
+                  "style",
+                  "first_frame",
+                  "last_frame",
+                  "source_video",
+                  "audio"
+                ]
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "draft_entity_id": {
+                "$ref": "#/$defs/draftId"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -75,3 +75,6 @@ Frame chaining: extract decoded last frame with FFmpeg from selected local prior
 | LOCAL_ABORT | wait stopped | accepted may continue; reconcile |
 
 Never infer "no charge" from nonzero exit code alone. Map exact upstream error semantics in tested adapter (e.g. host migration or cap refusal only safe if documented and matched preaccept); log raw code redacted. Preserve output references. Use separate attempt IDs; no reset of old attempt.
+
+## 7. Separate creative engine
+This document is for Google Flow render engine only. AI Story Studio uses the separate mandatory Creative Adapter specified in [AI-STORY-STUDIO.md](AI-STORY-STUDIO.md) and ../contracts/creative-engine-contract.d.ts. Creative proposals suggest render mode/model and asset prompt; neither mode nor price is authoritative until render preflight. Never invoke gflow/legacy render calls or acquire Google session during brief-to-plan. Existing Flow Agent is not a substitute for configurable creative provider. Any later character sheet/still or video generation follows this document's same approval guard.

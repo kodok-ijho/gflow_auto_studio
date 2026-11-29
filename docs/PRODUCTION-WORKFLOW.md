@@ -1,7 +1,7 @@
 # Production workflow and media pipeline
 
 ## 1. Film lifecycle
-Plan → Assets → Board → Generate stills (optional) → Generate shots → Review takes → Assemble timeline → Audio/captions → Export → Archive/backup. Local project can operate fully in mock mode. Agents propose structured drafts; operator approves spending and final take selection.
+Brief → AI Story Studio Proposal → Review/refine/apply → Assets → Board → Generate stills (optional) → Generate shots → Review takes → Assemble timeline → Audio/captions → Export → Archive/backup. Local project can operate fully in mock mode. Agents propose structured drafts; operator approves spending and final take selection.
 
 ## 2. Storyboard contract
 Each scene has ordered shots, title/brief/narration; each shot has immutable revision:
@@ -46,4 +46,7 @@ Each shot reviewed independently; if shot 02 fails, future dependency blocked; c
 - Long tasks local job type independent from paid job; can cancel without Google interaction, mark partial export not complete. Keep failed export logs bounded and actionable.
 
 ## 6. Review + recovery
-Select take without deleting sibling. Rerender new approval. If user edits prompt mid-render, result belongs frozen old revision; mark stale relative to board but keep take. Timeline export freezes selected takes; changing selection after export doesn't mutate archived output. Export reproducible from saved manifest and assets. Recovery reconciles provider metadata and only downloads known existing output. 
+Select take without deleting sibling. Rerender new approval. If user edits prompt mid-render, result belongs frozen old revision; mark stale relative to board but keep take. Timeline export freezes selected takes; changing selection after export doesn't mutate archived output. Export reproducible from saved manifest and assets. Recovery reconciles provider metadata and only downloads known existing output.
+
+## 7. From AI proposal to real production
+Source of storyboard may be AI Story Studio, manual editor or legacy import. Brief-to-plan produces draft only; approval/apply establishes canonical board revisions and placeholder reference requirements. Character sheet prompt, environment still and per-shot still prompt are separate asset generation preparations (T2I/I2I with explicit quote and approval); when actual result is selected, attach internal asset ID. Video modes and native Extend dependencies validated against current render capability and selected take only. Plan may suggest approximate duration; export uses actual durations. Include story proposal revision/map provenance in export manifest where available. Never mark storyboard thumbnail generated until actual asset validated. Story edits after render create revision and do not mutate existing takes; no auto re-render. See [AI-STORY-STUDIO.md](AI-STORY-STUDIO.md).

@@ -42,9 +42,15 @@ Provide complete result, accepted then delayed output, unsupported caps, exact q
 | QA-28 | Live read-only preflight/manual paid smoke | verified separately by model/account/mode; no live claim from fixtures |
 | QA-29 | Baseline upstream features regression | retained or feature flagged with documented migration |
 | QA-30 | Prompt injection in metadata/agent input, arbitrary shell flags | treated as data; no command injection/approval bypass |
+| QA-31 | StoryPlan schema and semantic validator; malformed JSON, unknown fields, broken refs/cycles, duration mismatch | invalid blocked, no board mutation, explicit validation reasons |
+| QA-32 | Creative providers mock, OpenAI/Gemini/local stub, MCP handoff; missing config and no Google login | adapter parity, explicit mock/live, no unapproved remote call, no provider fallback; no Flow invocation |
+| QA-33 | Cloud consent, stale hash, token limits, timeout and usage unknown; secrets/host checks | block invalid/expired requests, one send, unknown cost not zero, no automatic retry or key leakage; separate ledger |
+| QA-34 | Brief, section refine, manual edit, locks/diff, revision persistence | preserve outside-scope and old revisions; invalid proposal can't apply |
+| QA-35 | Apply proposal with duplicate key, stale project, existing takes and unresolved media refs | exactly once, stable map/provenance, placeholders, no auto spend, no overwrite |
+| QA-36 | Entire brief-to-film mock journey + creative live preflight/manual per-provider | valid structured plan and explicit review/apply, playable mock export, no Flow calls during creative stage; live features separately verified |
 
 ## 4. Manual QA (no paid unless explicitly approved)
-1. Start in mock; new project, import example, add synthetic refs, plan T2V/R2V/I2V/native extend, select mock output, chain 1, trim, export. Verify file in player. 
+1. Start in mock; new project, enter story brief, generate and refine example structured proposal, validate and apply, add synthetic refs, plan T2V/R2V/I2V/native extend, select mock output, chain 1, trim, export. Verify file in player. 
 2. Stop server during mock SUBMITTING, restart, confirm UNKNOWN and no duplicate invocation. Reconcile fixture and recheck ledger.
 3. Run read-only diagnostics on installed engine; user signs in using browser. Verify actual version, active account alias/binding, host, supported models, capabilities, balance, quotes and cap. If warning/denial stop; don't change safety settings or bypass. 
 4. If operator separately approves, one minimal live operation with exact prompt/assets/cap and then review result; record actual time, file probe, provider output kind, charge evidence, status. Native Extend requires existing selected source and separate approved hop; don't loop extend without new explicit approvals and validated handles. Test model availability and no-spend integration first.
@@ -52,4 +58,7 @@ Provide complete result, accepted then delayed output, unsupported caps, exact q
 6. Release gate by feature: working mock, verified live or disabled. Failing live must not block local planning/export.
 
 ## 5. Test commands (target)
-Keep npm check/upstream tests. Add `npm run lint`, `npm test`, `npm run test:contract`, `npm run test:integration`, `npm run test:e2e:mock`, `npm run test:security`, `npm run test:media`. These are proposed scripts to implement in package.json; do not assume currently present. Tests default mock; live checklist separate manually initiated. Capture output and versions in docs/TEST-REPORT.md. 
+Keep npm check/upstream tests. Add `npm run lint`, `npm test`, `npm run test:contract`, `npm run test:integration`, `npm run test:e2e:mock`, `npm run test:security`, `npm run test:media`. These are proposed scripts to implement in package.json; do not assume currently present. Tests default mock; live checklist separate manually initiated. Capture output and versions in docs/TEST-REPORT.md.
+
+## 6. Creative fixture matrix
+Stub provider SDKs for cloud/local, deterministic mock and MCP import. Test generated JSON conforms to schema, duration tolerance, stable IDs, role/dependency semantics, request capping and consent; malicious output extra fields/tool instructions rejected; edits outside refine scope rejected. Test no Flow calls while creative runs/apply. A configured live creative provider is tested only with explicit remote consent and token caps; record model and usage, no paid tests in CI. Local provider readiness may be checked without Google login.

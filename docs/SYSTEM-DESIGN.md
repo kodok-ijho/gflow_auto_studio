@@ -9,7 +9,10 @@ flowchart TB
   A[Agent MCP client] --> G[MCP guard]
   H --> C[Production Controller]
   G --> C
-  C --> DB[(SQLite metadata and ledger)]
+  C --> CR[Creative controller and validator]
+  CR --> CP[Mock / OpenAI / Gemini / local / MCP handoff]
+  CR --> DB[(SQLite metadata and ledger)]
+  C --> DB
   C --> F[Asset store]
   C --> Q[Durable job queue and account lease]
   Q --> R[Engine router]
@@ -31,6 +34,8 @@ flowchart TB
 |---|---|---|
 | UI | state, review, edit plan, approval ceremony, progress | directly accessing provider or manipulating DB |
 | HTTP/MCP | validate, local auth, request IDs, version, invoke service | alternative unguarded generation routes |
+| Creative controller | brief revisions, consent, structured planning, refine, validate, apply transaction | direct render or Flow credit mutation |
+| Creative adapters | bounded text-only completion, usage/evidence | tools, browser auth, arbitrary side effects, paid retry |
 | Project/Board service | revision lock, export/import, bindings and asset roles | provider IDs as internal primary keys |
 | Controller | plan, validate, snapshot, quote, approve, queue, reconcile | executing raw UI commands |
 | EngineRouter | capability snapshot and adapter selection | silent downgrade, cross-account fallback |
@@ -51,6 +56,8 @@ src/
   flow.js / browser.js       # original engine, encapsulated adapter
   storyboard.js              # projection/import/export
   domain/{projects,boards,assets,approvals,jobs,ledger,timeline}.js
+  creative/{controller,briefs,proposals,validator,apply,consent}.js
+  creative/providers/{mock,openai,gemini,local,mcp-handoff}.js
   engines/{router,base,mock,gflow,legacy-flow}.js
   infrastructure/{db,migrations,lease,process,redact,config}.js
   media.js / assemble.js / captions.js / narrate.js
@@ -130,3 +137,6 @@ Some CLI commands block and only expose JSON after render. If no intermediate ac
 
 ## 7. Failure/observability
 Health map: DB read/write, FFmpeg, Python, gflow version, browser availability, provider auth, caps, disk, queue/unknown holds. Metrics local: queue depth, run duration, stage, counts, quote/actual/unknown, errors by category. Append audit events with actor (operator/agent/system), request/job IDs, old/new state, timestamp and redacted summary. Keep rotating logs (default 7 days or 50 MB configurable). Approval UI must not rely on log output; DB ledger authoritative.
+
+## 8. Creative state and boundary
+Separate controller for planning but common project store and auth. Creative run state: PREPARED → CONSENTED (remote only) → RUNNING (persist marker before call) → VALIDATING → PROPOSAL_READY or INVALID/FAILED_SAFE/FAILED_FINAL/UNKNOWN/ABANDONED. For local/mock and import, no external consent required. UNKNOWN is not retried automatically; creative requests have independent rate/concurrency and usage ledger (not Flow credit). Invalid proposal never writes storyboard. A proposal revision is immutable; edits create next revision. Apply an accepted revision with expected project version and idempotency key in a transaction; preserve prior scenes/takes and mapping. Source for planner is text brief plus explicit existing summary/locks; media bytes are not sent to creative provider. Provider endpoint/model selected by user and config, no raw tools. Actual image/video prompts go only through render controller after apply and separate approval. See [AI-STORY-STUDIO.md](AI-STORY-STUDIO.md).

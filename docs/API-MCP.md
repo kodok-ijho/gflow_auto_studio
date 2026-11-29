@@ -78,3 +78,18 @@ Agent default read-only; opt-in planning/edit mode restricted to chosen projects
 
 ## 4. API contract tests
 Validate malformed payload, oversized upload, project cross-link, idempotency replay, conflict, unknown capability, expired quote, unauthorized approval, engine mismatch, event order, closed socket restart, multipart path traversal, Range restrictions. REST and MCP parity tests call same controller mocks.
+
+## 5. Creative REST/MCP (mandatory, /api/v1)
+| Method/path | Request / action | Guard / output |
+|---|---|---|
+| GET /creative/providers | configured providers/models/status | read-only, no secret/no paid call |
+| GET/POST /projects/{id}/story-briefs | list/create immutable brief revisions | If-Match on project, strict brief schema |
+| POST /projects/{id}/creative-runs/prepare | brief ID, provider/model, token caps, optional prior proposal + scope/locked fields | immutable request hash, remote consent preview, no call |
+| POST /creative-runs/{id}/confirm | request hash, one-time UI nonce, explicit consent, token caps | UI local operator only; enqueue one creative request, remote possible cost separate |
+| GET /creative-runs/{id} | stage, usage/evidence, proposal ID | no raw credential/prompt log |
+| POST /creative-runs/{id}/stop | stop local wait | remote cost may still accrue; no paid retry |
+| GET /projects/{id}/story-proposals | list revisions/diffs | scoped |
+| POST /projects/{id}/story-proposals | validated manual/MCP draft import, expected version, provenance | no external call, no board mutation |
+| POST /story-proposals/{id}/revisions | edited plan or patch scope | new immutable revision, schema+semantic validation |
+| POST /story-proposals/{id}/apply | expected_project_version, plan_hash, mode=append by default, idempotency key | interactive operator review; atomic mapping; no render |
+All creative endpoints obey same local auth/CSRF/scope/idempotency. Creative request state separate from render job; response `run_id,status,provider,model,usage:{status,input_tokens?,output_tokens?,currency?,cost?},proposal_id?,reason_code?`. Invalid plan returns validation details and keeps prior draft. MCP tools `studio_get_story_brief`, `studio_get_story_plan_schema`, `studio_submit_story_proposal`, `studio_list_story_proposals`, `studio_prepare_creative_run` (returns UI consent link, no spend). MCP handoff can import schema-valid plan on explicitly enabled scoped edit permissions. No remote execution/confirm/apply via agent default; operator applies. Do not register direct provider SDK tools. See [AI-STORY-STUDIO.md](AI-STORY-STUDIO.md).

@@ -1,11 +1,11 @@
 # Product Requirements Document — AI Video Studio
 
-Versi 1.0 | Status: target baseline, belum implementasi.
+Versi 1.2 | Status: target baseline, belum implementasi.
 
 ## 1. Masalah dan tujuan
 Pembuatan film lewat Google Flow saat ini memerlukan prompt per shot, unggah referensi, cek kredit, tunggu hasil, unduh, serta edit terpisah. Shot bersambung mudah tidak konsisten dan job gagal bisa memboroskan kredit. AI Video Studio menggabungkan planning, generation, continuity dan postproduction tanpa mengganti Google sebagai renderer.
 
-Outcome v1: seorang operator dapat merencanakan film, mengelola karakter, menghasilkan serta mereview tiap shot, melanjutkan klip jika didukung, dan mengekspor MP4 tanpa menyalin manual setiap hasil. Agent dapat mengelola planning dan proses yang sama melalui MCP, tetapi user tetap mengotorisasi kredit.
+Outcome v1: dari satu ide/prompt pengguna dapat menghasilkan production plan AI terstruktur (cerita, karakter, environment, storyboard, shot prompts) tanpa login Google Flow, mereview/revisi dan apply, kemudian merencanakan film, mengelola karakter, menghasilkan serta mereview tiap shot, melanjutkan klip jika didukung, dan mengekspor MP4 tanpa menyalin manual setiap hasil. Agent dapat mengelola planning dan proses yang sama melalui MCP, tetapi user tetap mengotorisasi kredit.
 
 ## 2. Persona
 | Persona | Kebutuhan | Kendala |
@@ -16,13 +16,13 @@ Outcome v1: seorang operator dapat merencanakan film, mengelola karakter, mengha
 Dalam v1 semua manusia adalah operator workspace lokal yang sama; bukan RBAC multi-user. Agent = client terbatas, tidak memiliki sesi Google sendiri.
 
 ## 3. Scope dan prioritas
-P0/Must: bootstrap/mock, project, storyboard, character & references, engine adapters, capabilities, T2V/I2V/R2V, image, native extend bila tersedia, manual-specified chaining, queue, preview & review, local timeline merge, credits/approval, resilience, export MP4, basic CLI/MCP, login via dedicated browser. 
+P0/Must: bootstrap/mock, project, AI Story Studio (brief-to-plan, creative provider adapters, refine/manual edit, validate & apply, generation-ready asset prompts), storyboard, character & references, engine adapters, capabilities, T2V/I2V/R2V, image, native extend bila tersedia, manual-specified chaining, queue, preview & review, local timeline merge, credits/approval, resilience, export MP4, basic CLI/MCP, login via dedicated browser. 
 P1/Should (ditargetkan v1 setelah P0): V2V edit, reusable character/voice, upscale provider, local narration/captions (Kokoro/Whisper), compose music/voice, export template, responsive mobile review. 
-P2/Later: AI script assistant, batch project manifests, motion transfer (Kling), avatar presenter, custom styles, advanced timeline/keyframes, LAN access, collaboration, SaaS/cloud, public publishing, payment system. Existing upstream fitur P2 tidak perlu dihapus, tetapi default disabled sampai diaudit dan scope jelas. Bukan tujuan: model AI baru, editing NLE kompleks, menerobos pembatasan Google, klaim unlimited/free generation, bypass watermark/rights protection, menghilangkan safety filters, sharing akun.
+P2/Later: batch project manifests, motion transfer (Kling), avatar presenter, custom styles, advanced timeline/keyframes, LAN access, collaboration, SaaS/cloud, public publishing, payment system. Existing upstream fitur P2 tidak perlu dihapus, tetapi default disabled sampai diaudit dan scope jelas. Bukan tujuan: model AI baru, editing NLE kompleks, menerobos pembatasan Google, klaim unlimited/free generation, bypass watermark/rights protection, menghilangkan safety filters, sharing akun.
 
 ## 4. Journey
 1. Install local app, mock default → pilih workspace → status toolchain → login manual dalam profil provider untuk live.
-2. Buat project (nama, format, target panjang, batas kredit opcional). Buat/import script; bagi scene dan shot.
+2. Buat project (nama, format, target panjang, batas kredit opsional). Di AI Story Studio, masukkan brief, style, aspect, durasi dan bahasa; pilih provider kreatif, generate proposal, review/edit/refine, lalu apply revision ke board. Manual script/board tetap tersedia.
 3. Import reference/character sheet; tentukan shot mode, model, durasi, aspect, prompt, continuity link, reference roles.
 4. Validasi shot dan kemampuan engine. Tampilkan preview biaya, readiness dan batas mode.
 5. Approve sekali untuk snapshot shot atau manifest dengan cap dan masa berlaku. Schedule → run → review output, pilih take. Rerender adalah paid request baru.
@@ -52,14 +52,17 @@ Semua acceptance conditional pada capability provider, yang tidak diverifikasi h
 | FR-16 | Persistence/recovery | SQLite transaction/control lease, boot recovery; safe import/export storyboard; backup/restore; audit |
 | FR-17 | Diagnostics/settings | checks toolchain, versions, capabilities, auth; provider enable/disable, log redaction, profile path separated |
 | FR-18 | Responsive accessible UI | desktop editing, mobile view/review, keyboard operation, ARIA/live regions, responsive controls |
-| FR-19 | AI planning (P2) | optional agent through MCP to propose JSON storyboard; human review before execution; no auto approval |
+| FR-19 | AI Story Studio (MUST) | dari satu brief hasilkan proposal lengkap: title/synopsis, beats, script, dialog/narasi, characters, environment, scene/shot storyboard, image/character-sheet prompts, shot prompts dan suggested production mode; demo mock tanpa Google login |
+| FR-20 | Creative Engine adapters (MUST) | configurable mock, OpenAI, Gemini, local/Ollama, MCP handoff; secure config, model/status, bounded request, explicit consent remote, token usage/cost terpisah; no fallback otomatis |
+| FR-21 | Review & refine (MUST) | editable tabs, whole/section refine, pinned fields, validated structured JSON, revision/history/diff/revert, invalid refs/duration/mode warning; no automatic board mutation |
+| FR-22 | Apply production plan (MUST) | user-confirmed transactional/idempotent apply; stable draft-to-internal IDs/provenance, append default, no overwrite takes; asset placeholders + prompts, separate prepare/approve for images/video; no automatic rendering |
 
 ## 6. Non-functional (testable)
 - NFR-01: no lost approved intent/selected take on restart; all metadata mutation atomic. Jobs crossing submit boundary not duplicated.
 - NFR-02: max one active paid submission per Google account globally, across engines and projects. Local tasks independent within bounded worker pool. No parallel rendering by default.
 - NFR-03: on 100-shot mock board, dashboard initial render <2s on reference development machine (record specs), reorder feedback <200ms; don't promise provider render SLA. Video progress stage-based when unavailable.
-- NFR-04: application bound loopback only, local random secret, origin/host checks, scoped file access, redact sensitive values; no cloud uploads of user files except explicitly requested provider generation.
-- NFR-05: generation fails closed on unknown capability, unsupported inputs, unknown quote or unapproved spend. No network in mock tests.
+- NFR-04: application bound loopback only, local random secret, origin/host checks, scoped file access, redact sensitive values; no cloud uploads of user files except explicitly requested provider generation; remote creative prompt requires request-specific consent, text only by default.
+- NFR-05: generation fails closed on unknown capability, unsupported inputs, unknown quote or unapproved spend. Creative remote calls independently require approved request/model/token limits; unknown money cost is disclosed, never treated as Flow credits. No network in mock tests.
 - NFR-06: Linux primary; Windows/macOS supported target after smoke, no unsupported platform claims. Node/Python/npm/FFmpeg versions locked/recorded. 
 - NFR-07: WCAG 2.2 AA target; keyboard, reduced motion, label/form errors, no color-only status.
 - NFR-08: preserve original media losslessly on ingest; actual output probed; disk-full safe errors; backups without secrets.
@@ -68,4 +71,4 @@ Semua acceptance conditional pada capability provider, yang tidak diverifikasi h
 - NFR-11: repeatable local build, lockfiles, automated tests independent of provider availability.
 
 ## 7. Definition of product success
-Demo mock: 4 shots, at least one character, one native extend fixture and one I2V chain fixture, 2 takes, approval audit, map actual timelines and export a real playable mock MP4. Recovery from killed process cannot resubmit ambiguous job. User can edit, review and export with no Google login in mock. Live readiness: manual read-only preflight first; operator approves separate small test for each mode; reports observed capabilities, charges, durations and result, without hardcoding pricing or assuming all modes. If provider fails, record limitation and disable affected live actions rather than blocking core mock workflow.
+Demo mock: from a single story brief, generate and refine a validated proposal, apply without any Flow spend, then 4 shots, at least one character, one native extend fixture and one I2V chain fixture, 2 takes, approval audit, map actual timelines and export a real playable mock MP4. Recovery from killed process cannot resubmit ambiguous job. User can edit, review and export with no Google login in mock. Live readiness: independently verify configured Creative provider and generation provider, manual read-only preflight first; operator approves separate small test for each mode; reports observed capabilities, charges, durations and result, without hardcoding pricing or assuming all modes. If provider fails, record limitation and disable affected live actions rather than blocking core mock workflow.

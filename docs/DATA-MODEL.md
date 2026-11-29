@@ -1,6 +1,6 @@
 # Data Model
 
-SQLite local canonical metadata and ledger; filesystem immutable media bytes. Initial SQL draft in contracts/schema.sql. Use migrations with schema_version, foreign_keys ON, WAL, UTC ISO timestamps, UUID v4 IDs. Integer credits, millisecond timings; validate with Zod and SQL checks. Currency USD/IDR not inferred. All project access scoped by project_id. Local DB and assets never in git.
+SQLite local canonical metadata and ledger; filesystem immutable media bytes. Fresh schema v2 draft in contracts/schema.sql, additive migration contracts/migrations/002-creative.sql for prior v1. Use migrations with schema_version, foreign_keys ON, WAL, UTC ISO timestamps, UUID v4 IDs. Integer credits, millisecond timings; validate with Zod and SQL checks. Currency USD/IDR not inferred. All project access scoped by project_id. Local DB and assets never in git.
 
 ## 1. Entity relationships
 
@@ -78,3 +78,13 @@ Ingest: limit size, check magic bytes/MIME, hash stream, canonical filename, ffp
 - Stage copy/hash source assets inside new project; deduplicate; map scene/shot order and selected media where known. External IDs only when binding verified.
 - Use migration journal/source fingerprints for repeatable import; dry-run report; commit project transaction; rollback metadata on error. Avoid changing original upstream user directory. Export JSON compatibility projection from DB on request; v1 internal revisions/takes/ledger excluded from legacy projection but present in full backup.
 - Backup before migration; restore validated SQLite consistent snapshot (SQLite backup API, not raw WAL copy) plus assets and manifest with hashes. Never restore profile authentication data. Fail gracefully for newer schema versions.
+
+## 6. Creative planning entities (schema v2)
+| Entity | Attributes | Invariant |
+|---|---|---|
+| story_briefs | project_id, revision, brief_json, sha256 | immutable version per project |
+| creative_runs | brief_id, prior_proposal_id, provider/model, request hash, token caps, status, evidence/usage JSON | no Flow job/ledger mutation; one attempt per authorized request; persist submit marker; no auto retry |
+| creative_consents | run_id, request_hash, provider/model, token caps, accepted/expiry, actor | one remote run only, human consent, no secrets |
+| story_proposals | project_id, brief_id, run_id(nullable manual/MCP), revision, parent_id, plan_json, plan_hash, validation_json, status | validated structured plan; edits create revision; invalid provider output not applicable |
+| story_applications | proposal_id, resulting project version, mapping_json, request key | idempotent per proposal + intent, transaction; reference mapping/draft provenance |
+Store story plan JSON canonically in immutable proposals (not second authority for active board), schema + semantic validation. Apply maps characters/environment and shot references to placeholders (no assets rows for nonexistent files), store requirements in shot revision params/character metadata via domain projection. Source revision link through mapping_json. New creative proposal never modifies project before Apply; apply must preserve existing media/takes, default append. Manual/MCP proposal can have null run_id. Remote cost/usage independent of Google credit ledger; log redacted evidence and mark UNKNOWN if ambiguity. Secret API keys never in SQLite or backups. Migration 002 additive; on existing v1 run once by migration runner, preserve existing board/job/ledger; fresh schema includes versions 1 and 2.

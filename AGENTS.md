@@ -1,10 +1,10 @@
 # AGENTS.md — AI Video Studio
 
 ## 1. Mandat
-Implementasikan AI Video Studio berdasarkan dokumentasi ini, dengan Flow Studio sebagai fondasi workspace dan gflow-cli sebagai adapter utama. Utamakan perubahan minimal dan dapat diuji terhadap upstream. Scope v1 = lokal, single operator/single workspace, mock-first. Jangan membangun SaaS, mempublikasikan layanan, membeli subscription, atau mengirim data eksternal selain yang diminta dan diotorisasi. Jangan klaim fitur live lulus apabila hanya mock.
+Implementasikan AI Video Studio termasuk AI Story Studio sebagai mandatory v1 berdasarkan dokumentasi ini, dengan Flow Studio sebagai fondasi workspace dan gflow-cli sebagai adapter utama. Utamakan perubahan minimal dan dapat diuji terhadap upstream. Scope v1 = lokal, single operator/single workspace, mock-first. Jangan membangun SaaS, mempublikasikan layanan, membeli subscription, atau mengirim data eksternal selain yang diminta dan diotorisasi. Jangan klaim fitur live lulus apabila hanya mock.
 
 ## 2. Sumber kebenaran dan urutan
-1. PRD.md (scope/requirement), DECISIONS-SOURCES.md (ADR, baseline dan constraints).
+1. PRD.md (scope/requirement), AI-STORY-STUDIO.md (mandatory brief-to-production), DECISIONS-SOURCES.md (ADR, baseline dan constraints).
 2. SYSTEM-DESIGN, DATA-MODEL, schema.sql (domain, boundary, invariants).
 3. ENGINE-INTEGRATION, engine-contract.d.ts, API-MCP, SECURITY-CREDITS (contract dan pengeluaran).
 4. UI-UX, DESIGN-SYSTEM, PRODUCTION-WORKFLOW.
@@ -14,6 +14,7 @@ Jika konflik, dahulukan safety/credit constraints, lalu PRD dan ADR. Jangan ubah
 ## 3. Execution rules
 - P0: gunakan repo target kodok-ijho/gflow_auto_studio; import basis upstream dari commit yang ditetapkan tanpa reset/menghapus docs. Simpan atribusi & LICENSE upstream. Review upstream src/core.js, src/flow.js, src/server.js, src/browser.js, src/storyboard.js, studio/index.html, tests, package lock. Rekam baseline runner dan hasil; jangan hapus perubahan user.
 - Install dependency yang terpin serta hash/lockfile; tidak download executable yang tidak diverifikasi. gflow-cli di environment Python terisolasi (atau binary yang disediakan administrator). Jangan gunakan branch develop sebagai runtime release. Tidak autoupdate saat produksi.
+- Creative engine target mock/OpenAI/Gemini/local/MCP handoff; use pinned SDK/provider contracts with strict JSON Schema plus semantic validation. No tools/render from creative response. Cloud calls require operator consent exact request/model/token caps, separate possible API cost, explicit egress; no API key in repo/DB/log. No credential needed for mock phases, mcp handoff import only. Apply validated revision atomically; never silently overwrite board/selected takes.
 - Audit original routes/MCP tools: semua aksi yang mungkin menghabiskan kredit wajib melewati controller tunggal dan approval guard, termasuk engine existing dan Flow Agent. Tool eksternal direct-spend tidak didaftarkan ke agent tanpa guard. Read-only tools no-spend boleh dibuka.
 - Isolasi profil browser, jangan menyalin cookie/token antarengine. Jangan mengakses endpoint privat sendiri, mengubah mekanisme keamanan, memalsukan token atau menghindari throttle/CAPTCHA. Jika challenge muncul, stop dan minta user login manual; jangan mencoba bypass.
 - Subprocess dari Node menggunakan argv array (shell:false), bukan concatenation string. Path dibatasi workspace; tidak menerima shell/URL arbitrer. Redact log, gunakan timeout, drain output, validate JSON berdasarkan versi. Jangan jalankan flag tak dikenal dalam live.
@@ -33,6 +34,7 @@ Setiap phase P0–P6 harus menjalankan use case dan regression dari docs/PHASE-E
 |---|---|---|
 | Foundation | Integrator | build, config, DB migrations, adapter registry |
 | Engine | Provider adapter | capabilities, normalized job/result, mapping, mocks |
+| Creative | Creative domain | brief/proposal/revisions, provider adapters, validation/apply, Story Studio UI contract |
 | Production | Domain | queue/lease, ledger, snapshot, reconcile |
 | UI | Frontend | views, forms, accessibility, mock API |
 | Media | Post-production | file ingest, ffprobe, FFmpeg, captions & audio |
@@ -48,4 +50,4 @@ Owner adalah pembagian tugas, tidak mewajibkan paralelisme. Jika ada beberapa ag
 - Paid testing tidak diperlukan untuk lulus mock; manual P6 terpisah, hanya user menyetujui aksi spesifik. Label NOT LIVETESTED pada fitur provider yang belum diuji.
 
 ## 6. Prompt handoff (untuk agent pengembang)
-> Baca semua dokumen root, docs/, contracts/ dan examples/. Implementasikan roadmap P0–P6 berurutan dengan mock provider sebagai default. Jangan menebak perbedaan command/fitur upstream; verifikasi source pinned dan capability/help versi nyata. Pertahankan workflow existing, buat adapter gflow-cli dan gate credit. Selesaikan semua P0–P5 dengan gate use-case wajib sebelum phase selanjutnya; simpan laporan gate dan hasil regresi. Selesaikan pekerjaan yang tidak membutuhkan login atau kredit, jalankan test, perbarui IMPLEMENTATION-NOTES.md serta traceability. P6 hanya smoke read-only sampai operator menyetujui perintah paid spesifik. Laporkan blocker yang nyata, perubahan, hasil tes, dan cara menjalankan. Jangan push/publish atau menyimpan credential tanpa otorisasi.
+> Baca semua dokumen root, docs/, contracts/ dan examples/. Implementasikan roadmap P0–P6 berurutan dengan mock provider sebagai default. Jangan menebak perbedaan command/fitur upstream; verifikasi source pinned dan capability/help versi nyata. Pertahankan workflow existing, buat AI Story Studio mandatory (mock dan configurable creative adapters), adapter gflow-cli dan gate credit. Pisahkan proposal AI dari generation dan consent. Selesaikan semua P0–P5 dengan gate use-case wajib sebelum phase selanjutnya; simpan laporan gate dan hasil regresi. Selesaikan pekerjaan yang tidak membutuhkan login atau kredit, jalankan test, perbarui IMPLEMENTATION-NOTES.md serta traceability. P6 hanya smoke read-only sampai operator menyetujui perintah paid spesifik. Laporkan blocker yang nyata, perubahan, hasil tes, dan cara menjalankan. Jangan push/publish atau menyimpan credential tanpa otorisasi.
