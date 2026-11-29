@@ -1,16 +1,16 @@
 === Gate G0 (P0) | Mode: mock | Status: PASS ===
-Date UTC: 2026-11-29T11:56:44.095Z
+Date UTC: 2026-11-29T23:39:31.555Z
 Paid Invocations: 0
 
 UC ID     | Status  | Duration(ms) | Summary
 ----------|---------|--------------|--------
-UC-P0-01  | PASS    | 14155        | 2 check(s) passed
-UC-P0-02  | PASS    | 3692         | 1 check(s) passed
-UC-P0-03  | PASS    | 1174         | 1 check(s) passed
-UC-P0-04  | PASS    | 4020         | 1 check(s) passed
-UC-P0-05  | PASS    | 21053        | 2 check(s) passed
-UC-P0-06  | PASS    | 2176         | 1 check(s) passed
-UC-P0-07  | PASS    | 1165         | 1 check(s) passed
+UC-P0-01  | PASS    | 15017        | 2 check(s) passed
+UC-P0-02  | PASS    | 3478         | 1 check(s) passed
+UC-P0-03  | PASS    | 1044         | 1 check(s) passed
+UC-P0-04  | PASS    | 5237         | 1 check(s) passed
+UC-P0-05  | PASS    | 21298        | 2 check(s) passed
+UC-P0-06  | PASS    | 2342         | 1 check(s) passed
+UC-P0-07  | PASS    | 1213         | 1 check(s) passed
 
 === Detailed Command Output ===
 
@@ -23,25 +23,25 @@ TAP version 13
 # Subtest: UC-P0-01: preserved target docs exist intact alongside upstream MIT license and attribution
 ok 1 - UC-P0-01: preserved target docs exist intact alongside upstream MIT license and attribution
   ---
-  duration_ms: 18.235077
+  duration_ms: 21.125846
   type: 'test'
   ...
 # Subtest: legacy storyboards retain film-relative cast image resolution
 ok 2 - legacy storyboards retain film-relative cast image resolution
   ---
-  duration_ms: 22.881307
+  duration_ms: 25.108923
   type: 'test'
   ...
 # Subtest: linked cast, location and prop images resolve locally with style presets
 ok 3 - linked cast, location and prop images resolve locally with style presets
   ---
-  duration_ms: 32.201615
+  duration_ms: 41.831692
   type: 'test'
   ...
 # Subtest: unresolved references retain asset names and explicit prompts win
 ok 4 - unresolved references retain asset names and explicit prompts win
   ---
-  duration_ms: 9.155
+  duration_ms: 11.187077
   type: 'test'
   ...
 1..4
@@ -52,7 +52,7 @@ ok 4 - unresolved references retain asset names and explicit prompts win
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 2824.158769
+# duration_ms 2896.763693
 
 --- UC-P0-02 (PASS) ---
 $ --no-warnings=ExperimentalWarning --test tests/integration/mock-first-run.test.js
@@ -60,7 +60,7 @@ TAP version 13
 # Subtest: UC-P0-02: mock first-run boots on loopback without Google login or gflow binary and makes zero outbound calls
 ok 1 - UC-P0-02: mock first-run boots on loopback without Google login or gflow binary and makes zero outbound calls
   ---
-  duration_ms: 203.812231
+  duration_ms: 194.452539
   type: 'test'
   ...
 1..1
@@ -71,7 +71,7 @@ ok 1 - UC-P0-02: mock first-run boots on loopback without Google login or gflow 
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 3257.318077
+# duration_ms 3001.558154
 
 --- UC-P0-03 (PASS) ---
 $ --no-warnings=ExperimentalWarning --test tests/contract/gflow-discovery.test.js
@@ -79,7 +79,7 @@ TAP version 13
 # Subtest: UC-P0-03: pinned gflow-cli 0.108.0 discovery fixtures are complete, offline-classified, and spend-free
 ok 1 - UC-P0-03: pinned gflow-cli 0.108.0 discovery fixtures are complete, offline-classified, and spend-free
   ---
-  duration_ms: 26.398384
+  duration_ms: 38.239385
   type: 'test'
   ...
 1..1
@@ -90,56 +90,68 @@ ok 1 - UC-P0-03: pinned gflow-cli 0.108.0 discovery fixtures are complete, offli
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 715.750692
+# duration_ms 605.353154
 
 --- UC-P0-04 (PASS) ---
-$ --no-warnings=ExperimentalWarning --test tests/unit/config-redact.test.js tests/security/p0-security-defaults.test.js
+$ --no-warnings=ExperimentalWarning --test tests/unit/config-redact.test.js tests/security/p0-security-defaults.test.js tests/security/mcp-tool-guard.test.js
 TAP version 13
-# Subtest: UC-P0-04: every upstream core.js operation is inventoried and all paid/mutation routes fail closed in mock
-ok 1 - UC-P0-04: every upstream core.js operation is inventoried and all paid/mutation routes fail closed in mock
+# Subtest: UC-P0-04 / UC-P0-07: MCP server never registers direct-spend, remote-mutation, or Flow Agent raw tools
+ok 1 - UC-P0-04 / UC-P0-07: MCP server never registers direct-spend, remote-mutation, or Flow Agent raw tools
   ---
-  duration_ms: 8.373231
+  duration_ms: 7.104308
+  type: 'test'
+  ...
+# Subtest: UC-P0-04: invokeGuardedMcpOperation fails closed on paid/mutation operations and returns mock status without browser
+ok 2 - UC-P0-04: invokeGuardedMcpOperation fails closed on paid/mutation operations and returns mock status without browser
+  ---
+  duration_ms: 4.940924
+  type: 'test'
+  ...
+# Subtest: UC-P0-04: every upstream core.js operation is inventoried and all paid/mutation routes fail closed in mock
+ok 3 - UC-P0-04: every upstream core.js operation is inventoried and all paid/mutation routes fail closed in mock
+  ---
+  duration_ms: 8.677461
   type: 'test'
   ...
 # Subtest: UC-P0-04: HTTP server rejects non-loopback Host/Origin and blocks paid routes with zero outbound calls
-ok 2 - UC-P0-04: HTTP server rejects non-loopback Host/Origin and blocks paid routes with zero outbound calls
+ok 4 - UC-P0-04: HTTP server rejects non-loopback Host/Origin and blocks paid routes with zero outbound calls
   ---
-  duration_ms: 251.268385
+  duration_ms: 254.616615
   type: 'test'
   ...
 # Subtest: UC-P0-04: tracked repository files contain no committed credentials or API keys
-ok 3 - UC-P0-04: tracked repository files contain no committed credentials or API keys
+ok 5 - UC-P0-04: tracked repository files contain no committed credentials or API keys
   ---
-  duration_ms: 332.704923
+  duration_ms: 309.860077
   type: 'test'
   ...
 # Subtest: UC-P0-04: loadStudioConfig enforces safe mock-first loopback defaults
-ok 4 - UC-P0-04: loadStudioConfig enforces safe mock-first loopback defaults
+ok 6 - UC-P0-04: loadStudioConfig enforces safe mock-first loopback defaults
   ---
-  duration_ms: 8.472
+  duration_ms: 7.233538
   type: 'test'
   ...
 # Subtest: UC-P0-04: loadStudioConfig rejects non-loopback host, invalid TTL, and invalid concurrency
-ok 5 - UC-P0-04: loadStudioConfig rejects non-loopback host, invalid TTL, and invalid concurrency
+ok 7 - UC-P0-04: loadStudioConfig rejects non-loopback host, invalid TTL, and invalid concurrency
   ---
-  duration_ms: 4.053308
+  duration_ms: 3.94
   type: 'test'
   ...
 # Subtest: UC-P0-04: redactSensitive strips tokens, cookies, API keys, emails, and signed URL params
-ok 6 - UC-P0-04: redactSensitive strips tokens, cookies, API keys, emails, and signed URL params
+ok 8 - UC-P0-04: redactSensitive strips tokens, cookies, API keys, emails, and signed URL params
   ---
-  duration_ms: 4.580231
+  duration_ms: 4.205539
   type: 'test'
   ...
-1..6
-# tests 6
+1..8
+# tests 8
 # suites 0
-# pass 6
+# pass 8
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 3422.995077
+# duration_ms 4803.187154
 
 --- UC-P0-05 (PASS) ---
 $ node_modules/typescript/bin/tsc -p tsconfig.contracts.json --noEmit
@@ -150,43 +162,43 @@ TAP version 13
 # Subtest: G0 gate runner: fails closed when any mandatory UC is unmapped (NOT_RUN) or skipped (SKIP)
 ok 1 - G0 gate runner: fails closed when any mandatory UC is unmapped (NOT_RUN) or skipped (SKIP)
   ---
-  duration_ms: 43.238461
+  duration_ms: 22.745923
   type: 'test'
   ...
 # Subtest: G0 gate runner: blocks P1 unless prior gate G0 report explicitly records Status: PASS
 ok 2 - G0 gate runner: blocks P1 unless prior gate G0 report explicitly records Status: PASS
   ---
-  duration_ms: 17.552077
+  duration_ms: 23.108692
   type: 'test'
   ...
 # Subtest: G0 gate runner: default P0 mapping covers all 7 mandatory UCs in contracts/phase-gates.json
 ok 3 - G0 gate runner: default P0 mapping covers all 7 mandatory UCs in contracts/phase-gates.json
   ---
-  duration_ms: 1.442692
+  duration_ms: 1.191077
   type: 'test'
   ...
 # Subtest: UC-P0-05: fresh schema.sql v3 matches sequential 001->002->003 migration with populated v2 data preserved
 ok 4 - UC-P0-05: fresh schema.sql v3 matches sequential 001->002->003 migration with populated v2 data preserved
   ---
-  duration_ms: 310.872
+  duration_ms: 332.575923
   type: 'test'
   ...
 # Subtest: UC-P0-05: failed v2->v3 migration rolls back and restores PRAGMA foreign_keys=ON in finally
 ok 5 - UC-P0-05: failed v2->v3 migration rolls back and restores PRAGMA foreign_keys=ON in finally
   ---
-  duration_ms: 84.505846
+  duration_ms: 92.451923
   type: 'test'
   ...
 # Subtest: UC-P0-05: TypeScript contract definitions compile cleanly with tsc --noEmit
 ok 6 - UC-P0-05: TypeScript contract definitions compile cleanly with tsc --noEmit
   ---
-  duration_ms: 9698.815692
+  duration_ms: 9745.477539
   type: 'test'
   ...
 # Subtest: UC-P0-05: all 36 PRD requirements, 31 tasks, 43 QA IDs, and 63 phase-gate UCs are consistently traced
 ok 7 - UC-P0-05: all 36 PRD requirements, 31 tasks, 43 QA IDs, and 63 phase-gate UCs are consistently traced
   ---
-  duration_ms: 14.449154
+  duration_ms: 14.923692
   type: 'test'
   ...
 1..7
@@ -197,7 +209,7 @@ ok 7 - UC-P0-05: all 36 PRD requirements, 31 tasks, 43 QA IDs, and 63 phase-gate
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 10837.252539
+# duration_ms 10840.363078
 
 --- UC-P0-06 (PASS) ---
 $ --no-warnings=ExperimentalWarning --test tests/unit/story-plan-validator.test.js tests/contract/creative-discovery.test.js
@@ -205,31 +217,31 @@ TAP version 13
 # Subtest: UC-P0-06: discoverCreativeProviders reports all 6 providers offline with zero network calls and zero secret leakage
 ok 1 - UC-P0-06: discoverCreativeProviders reports all 6 providers offline with zero network calls and zero secret leakage
   ---
-  duration_ms: 21.650693
+  duration_ms: 27.647692
   type: 'test'
   ...
 # Subtest: UC-P0-06: validates example brief and StoryPlan fixtures canonically
 ok 2 - UC-P0-06: validates example brief and StoryPlan fixtures canonically
   ---
-  duration_ms: 20.729308
+  duration_ms: 21.454769
   type: 'test'
   ...
 # Subtest: UC-P0-06: strictParseJsonObject accepts single fenced block and rejects duplicate keys, multi-fence, oversize, and non-objects
 ok 3 - UC-P0-06: strictParseJsonObject accepts single fenced block and rejects duplicate keys, multi-fence, oversize, and non-objects
   ---
-  duration_ms: 7.859308
+  duration_ms: 9.646077
   type: 'test'
   ...
 # Subtest: UC-P0-06: validateStoryPlan rejects schema violations, cross-category duplicate IDs, non-prior source, wrong roles, and duration mismatch
 ok 4 - UC-P0-06: validateStoryPlan rejects schema violations, cross-category duplicate IDs, non-prior source, wrong roles, and duration mismatch
   ---
-  duration_ms: 14.16177
+  duration_ms: 14.491385
   type: 'test'
   ...
 # Subtest: UC-P0-06: validateStoryPlan enforces lockedFields and allowedScope during scoped refinement
 ok 5 - UC-P0-06: validateStoryPlan enforces lockedFields and allowedScope during scoped refinement
   ---
-  duration_ms: 4.198846
+  duration_ms: 5.890769
   type: 'test'
   ...
 1..5
@@ -240,7 +252,7 @@ ok 5 - UC-P0-06: validateStoryPlan enforces lockedFields and allowedScope during
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 1698.617923
+# duration_ms 1939.952077
 
 --- UC-P0-07 (PASS) ---
 $ --no-warnings=ExperimentalWarning --test tests/contract/flow-agent-guard-contract.test.js
@@ -248,31 +260,31 @@ TAP version 13
 # Subtest: UC-P0-07: RohaanA/google-flow-mcp is NEVER installed or registered as MCP tools
 ok 1 - UC-P0-07: RohaanA/google-flow-mcp is NEVER installed or registered as MCP tools
   ---
-  duration_ms: 11.343923
+  duration_ms: 12.546539
   type: 'test'
   ...
 # Subtest: UC-P0-07: audit manifest documents pinned RohaanA@a357dc36, MIT license, zero-credit bug rejection, and manual fallback
 ok 2 - UC-P0-07: audit manifest documents pinned RohaanA@a357dc36, MIT license, zero-credit bug rejection, and manual fallback
   ---
-  duration_ms: 3.702154
+  duration_ms: 4.894538
   type: 'test'
   ...
 # Subtest: UC-P0-07: preflight fails closed on disabled, unverified gate, auth, context, unsafe confirmation, block, and quota
 ok 3 - UC-P0-07: preflight fails closed on disabled, unverified gate, auth, context, unsafe confirmation, block, and quota
   ---
-  duration_ms: 2.454769
+  duration_ms: 1.917231
   type: 'test'
   ...
 # Subtest: UC-P0-07: bridge guard NEVER approves media — including cost === 0 — and enforces durable blocks across all scenarios
 ok 4 - UC-P0-07: bridge guard NEVER approves media — including cost === 0 — and enforces durable blocks across all scenarios
   ---
-  duration_ms: 4.599154
+  duration_ms: 4.344385
   type: 'test'
   ...
 # Subtest: UC-P0-07: composeFlowAgentPlanningPrompt enforces text-only instructions, data separation, and local char bounds
 ok 5 - UC-P0-07: composeFlowAgentPlanningPrompt enforces text-only instructions, data separation, and local char bounds
   ---
-  duration_ms: 5.265538
+  duration_ms: 3.96123
   type: 'test'
   ...
 1..5
@@ -283,4 +295,4 @@ ok 5 - UC-P0-07: composeFlowAgentPlanningPrompt enforces text-only instructions,
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 686.891769
+# duration_ms 739.976
