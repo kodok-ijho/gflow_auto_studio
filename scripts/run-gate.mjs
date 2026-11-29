@@ -1,0 +1,215 @@
+#!/usr/bin/env node
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
+const DEFAULT_MANIFEST = resolve(REPO_ROOT, "contracts/phase-gates.json");
+const DEFAULT_REPORTS_DIR = resolve(REPO_ROOT, "docs/phase-reports");
+
+const NODE_TEST_FLAGS = ["--no-warnings=ExperimentalWarning", "--test"];
+
+export const DEFAULT_GATE_UC_MAP = Object.freeze({
+  P0: {
+    "UC-P0-01": [
+      { bin: process.execPath, argv: ["scripts/check.js"] },
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/storyboard-merge.test.js", "tests/contract/bootstrap-attribution.test.js"] }
+    ],
+    "UC-P0-02": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/mock-first-run.test.js"] }
+    ],
+    "UC-P0-03": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/contract/gflow-discovery.test.js"] }
+    ],
+    "UC-P0-04": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/unit/config-redact.test.js", "tests/security/p0-security-defaults.test.js"] }
+    ],
+    "UC-P0-05": [
+      { bin: process.execPath, argv: ["node_modules/typescript/bin/tsc", "-p", "tsconfig.contracts.json", "--noEmit"] },
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/contract/schema-migrations-freeze.test.js", "tests/integration/architecture-traceability.test.js", "tests/contract/gate-runner.test.js"] }
+    ],
+    "UC-P0-06": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/unit/story-plan-validator.test.js", "tests/contract/creative-discovery.test.js"] }
+    ],
+    "UC-P0-07": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/contract/flow-agent-guard-contract.test.js"] }
+    ]
+  },
+  P1: {},
+  P2: {},
+  P3: {},
+  P4: {},
+  P5: {},
+  P6: {}
+});
+
+function gateIdToPhase(gateId) {
+  const m = String(gateId).match(/^G(\d+)/);
+  return m ? `P${m[1]}` : gateId;
+}
+
+function hasPassedPriorReport(priorReportsDir, gateId) {
+  const phase = gateIdToPhase(gateId);
+  const reportPath = join(priorReportsDir, `${phase}.md`);
+  if (!existsSync(reportPath)) return false;
+  const content = readFileSync(reportPath, "utf8");
+  return /^-\s*Status:\s*PASS\b/m.test(content);
+}
+
+function runCommandList(commands) {
+  const started = Date.now();
+  const outputs = [];
+  const offlineEnv = {
+    ...process.env,
+    STUDIO_MODE: "mock",
+    STUDIO_OFFLINE_TEST: "1",
+    STUDIO_ENABLE_GFLOW: "false",
+    STUDIO_ENABLE_LEGACY: "false",
+    STUDIO_ENABLE_FLOW_AGENT: "false"
+  };
+
+  for (const cmd of commands) {
+    try {
+      const out = execFileSync(cmd.bin, cmd.argv, {
+        cwd: REPO_ROOT,
+        shell: false,
+        timeout: 60000,
+        encoding: "utf8",
+        env: offlineEnv,
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+      if (/skipped\s+[1-9]\d*/i.test(out)) {
+        return { status: "SKIP", durationMs: Date.now() - started, summary: "Test runner reported skipped test(s)", output: out };
+      }
+      outputs.push(`$ ${cmd.argv.join(" ")}\n${out.trim()}`);
+    } catch (err) {
+      const out = `${err.stdout || ""}\n${err.stderr || ""}`.trim();
+      return {
+        status: "FAIL",
+        durationMs: Date.now() - started,
+        summary: `Command failed (exit ${err.status ?? 1}): ${cmd.argv.join(" ")}`,
+        output: out
+      };
+    }
+  }
+  return { status: "PASS", durationMs: Date.now() - started, summary: `${commands.length} check(s) passed`, output: outputs.join("\n\n") };
+}
+
+export async function evaluateGatePhase({
+  phase,
+  manifestPath = DEFAULT_MANIFEST,
+  priorReportsDir = DEFAULT_REPORTS_DIR,
+  ucRunners = null
+}) {
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const phaseDef = manifest.phases?.[phase];
+  if (!phaseDef) {
+    throw new Error(`Unknown phase '${phase}' in ${manifestPath}`);
+  }
+
+  for (const reqGate of phaseDef.requires ?? []) {
+    if (!hasPassedPriorReport(priorReportsDir, reqGate)) {
+      return {
+        phase,
+        gate: phaseDef.gate,
+        status: "BLOCKED",
+        reason: `Prerequisite gate ${reqGate} has no PASS report in ${priorReportsDir}.`,
+        results: []
+      };
+    }
+  }
+
+  const results = [];
+  const defaultMap = DEFAULT_GATE_UC_MAP[phase] ?? {};
+
+  for (const ucId of phaseDef.mandatory) {
+    if (ucRunners) {
+      const runner = ucRunners[ucId];
+      if (!runner) {
+        results.push({ ucId, status: "NOT_RUN", durationMs: 0, summary: "No UC runner mapped" });
+        continue;
+      }
+      const res = await runner();
+      results.push({ ucId, ...res });
+    } else {
+      const cmds = defaultMap[ucId];
+      if (!cmds || cmds.length === 0) {
+        results.push({ ucId, status: "NOT_RUN", durationMs: 0, summary: "No automated checks mapped yet" });
+        continue;
+      }
+      const res = runCommandList(cmds);
+      results.push({ ucId, ...res });
+    }
+  }
+
+  const anyFail = results.some((r) => r.status === "FAIL");
+  const anySkip = manifest.rules?.skip_is_failure && results.some((r) => r.status === "SKIP");
+  const anyNotRun = results.some((r) => r.status === "NOT_RUN" || r.status === "BLOCKED");
+  const allPass = results.length === phaseDef.mandatory.length && results.every((r) => r.status === "PASS");
+
+  let status = "PASS";
+  let reason = "";
+  if (anyFail) {
+    status = "FAIL";
+    reason = "One or more mandatory UCs failed.";
+  } else if (anySkip) {
+    status = "FAIL";
+    reason = "Skipped tests are treated as failures (skip_is_failure: true).";
+  } else if (anyNotRun || !allPass) {
+    status = "BLOCKED";
+    reason = "One or more mandatory UCs are NOT_RUN or BLOCKED.";
+  }
+
+  return {
+    phase,
+    gate: phaseDef.gate,
+    mode: phaseDef.mode,
+    status,
+    reason,
+    paidInvocations: 0,
+    results
+  };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const phase = (args[0] || "P0").toUpperCase();
+  const evidenceIdx = args.indexOf("--write-evidence");
+  const evidencePath = evidenceIdx >= 0 ? args[evidenceIdx + 1] : null;
+
+  if (phase === "P6") {
+    console.error("Phase P6 requires G5 PASS plus explicit manual operator login and separate per-feature consent. Auto-execution is disabled (paid_tests_auto_run: false).");
+    process.exit(2);
+  }
+
+  const outcome = await evaluateGatePhase({ phase });
+  const lines = [
+    `=== Gate ${outcome.gate} (${outcome.phase}) | Mode: ${outcome.mode ?? "mock"} | Status: ${outcome.status} ===`,
+    `Date UTC: ${new Date().toISOString()}`,
+    `Paid Invocations: ${outcome.paidInvocations ?? 0}`,
+    ...(outcome.reason ? [`Reason: ${outcome.reason}`] : []),
+    "",
+    "UC ID     | Status  | Duration(ms) | Summary",
+    "----------|---------|--------------|--------",
+    ...outcome.results.map(
+      (r) => `${r.ucId.padEnd(9)} | ${r.status.padEnd(7)} | ${String(r.durationMs ?? 0).padEnd(12)} | ${r.summary ?? ""}`
+    )
+  ];
+
+  const reportText = `${lines.join("\n")}\n`;
+  console.log(reportText);
+
+  if (evidencePath) {
+    const absEvidence = resolve(REPO_ROOT, evidencePath);
+    mkdirSync(dirname(absEvidence), { recursive: true });
+    const fullEvidence = [
+      reportText,
+      "=== Detailed Command Output ===",
+      ...outcome.results.map((r) => `\n--- ${r.ucId} (${r.status}) ---\n${r.output || r.summary || ""}`)
+    ].join("\n");
+    writeFileSync(absEvidence, `${fullEvidence}\n`, "utf8");
+  }
+
+  process.exit(outcome.status === "PASS" ? 0 : 1);
+}

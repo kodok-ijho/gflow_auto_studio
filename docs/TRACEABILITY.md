@@ -42,7 +42,36 @@ Traceability links PRD to ROADMAP task and TESTING-QA acceptance. IDs stable; ex
 | NFR-11 | AGENTS; TESTING-QA | T01/T02/T15 | QA-29 |
 
 ## Phase validation
-Use case per phase menghubungkan QA IDs dengan phase gate; lihat [PHASE-EXIT-TESTS.md](PHASE-EXIT-TESTS.md) dan ../contracts/phase-gates.json. Status semua use case saat dokumen dibuat: NOT_RUN.
+Use case per phase menghubungkan QA IDs dengan phase gate; lihat [PHASE-EXIT-TESTS.md](PHASE-EXIT-TESTS.md) dan ../contracts/phase-gates.json. Status Phase P0 (`T01`, `T02`, `T18`, `T25` -> Gate `G0`: `UC-P0-01`..`UC-P0-07`) diimplementasikan pada mode mock/offline; seluruh Phase P1–P6 tetap `NOT_RUN` dan seluruh kapabilitas live provider tetap `NOT_LIVETESTED`.
+
+## Phase P0 Implementation & Evidence Records
+
+```text
+Task: T01 (FR-17, NFR-06, NFR-11 | QA-04, QA-27, QA-29 | UC-P0-01, UC-P0-03)
+Spec status: SPECIFIED
+Implementation status: IMPLEMENTED
+Mock evidence: npm run check; node --test tests/storyboard-merge.test.js tests/contract/bootstrap-attribution.test.js tests/contract/gflow-discovery.test.js (PASS; gflow-cli 0.108.0 wheel SHA-256 verified, 15 read-only fixtures captured, 0 paid invocations)
+Live evidence: NOT_LIVETESTED (no Google login; offline_discovery only)
+Known limitations: Linux aarch64 primary verified; Windows/macOS smoke not run; gflow image t2i & video upscale lack --max-credits cap guard.
+
+Task: T02 (NFR-04, NFR-09, NFR-11 | QA-04, QA-24, QA-29 | UC-P0-02, UC-P0-04, UC-P0-05)
+Spec status: SPECIFIED
+Implementation status: IMPLEMENTED
+Mock evidence: npm run typecheck:contracts; npm run test:unit; npm run test:security; npm run test:integration; tests/contract/schema-migrations-freeze.test.js (PASS; 38/38 upstream routes inventoried, all paid/mutation routes 403 fail-closed in mock, SQLite v1->v2->v3 parity & FK rollback verified via node:sqlite, 0 outbound egress)
+Live evidence: NOT_LIVETESTED
+
+Task: T18 (FR-19, FR-20 | QA-31, QA-32, QA-33 | UC-P0-06)
+Spec status: SPECIFIED
+Implementation status: IMPLEMENTED
+Mock evidence: tests/unit/story-plan-validator.test.js; tests/contract/creative-discovery.test.js (PASS; Draft 2020-12 + semantic + duplicate-key/single-fence checks; 6 creative providers offline discovery; openai@7.65.0 & @google/genai@3.6.1 pinned; 0 secret leaks, 0 network calls)
+Live evidence: NOT_LIVETESTED (no cloud API keys or live model calls)
+
+Task: T25 (FR-23, FR-25 | QA-37 | UC-P0-07)
+Spec status: SPECIFIED
+Implementation status: IMPLEMENTED
+Mock evidence: tests/contract/flow-agent-guard-contract.test.js; tests/fixtures/flow-agent/{manifest,scenarios}.json (PASS; RohaanA/google-flow-mcp@a357dc36 audited MIT reference-only, 0 packages/tools installed/registered, zero-credit cost===0 media approval unconditionally rejected, manual copy/import fallback retained)
+Live evidence: NOT_LIVETESTED (STUDIO_ENABLE_FLOW_AGENT=false until G6A + G6B)
+```
 
 ## Status/evidence template for implementers
 ```text

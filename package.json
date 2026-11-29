@@ -13,7 +13,20 @@
     "login": "node src/login.js",
     "studio": "node src/studio.js",
     "register": "node src/register.js",
-    "check": "node scripts/check.js"
+    "check": "node scripts/check.js",
+    "typecheck:contracts": "node node_modules/typescript/bin/tsc -p tsconfig.contracts.json --noEmit",
+    "test": "node --no-warnings=ExperimentalWarning --test tests/storyboard-merge.test.js tests/unit/*.test.js tests/contract/*.test.js tests/security/*.test.js tests/integration/*.test.js",
+    "test:unit": "node --no-warnings=ExperimentalWarning --test tests/unit/*.test.js",
+    "test:contract": "node --no-warnings=ExperimentalWarning --test tests/contract/*.test.js",
+    "test:integration": "node --no-warnings=ExperimentalWarning --test tests/integration/*.test.js",
+    "test:security": "node --no-warnings=ExperimentalWarning --test tests/security/*.test.js",
+    "gate:p0": "node scripts/run-gate.mjs P0 --write-evidence docs/evidence/p0-gate-output.txt",
+    "gate:p1": "node scripts/run-gate.mjs P1",
+    "gate:p2": "node scripts/run-gate.mjs P2",
+    "gate:p3": "node scripts/run-gate.mjs P3",
+    "gate:p4": "node scripts/run-gate.mjs P4",
+    "gate:p5": "node scripts/run-gate.mjs P5",
+    "gate:p6:readonly": "node scripts/run-gate.mjs P6"
   },
   "engines": {
     "node": ">=22"
