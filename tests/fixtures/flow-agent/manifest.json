@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "auditedAt": "2026-11-29T11:45:00Z",
+  "referenceRepo": "RohaanA/google-flow-mcp",
+  "referenceUrl": "https://github.com/RohaanA/google-flow-mcp",
+  "auditedCommit": "a357dc36b8b9c2e8c85c809e4d80210149652fd0",
+  "license": "MIT",
+  "copyright": "Copyright (c) 2026 Muhammad Rohaan Atique",
+  "installedAsDependency": false,
+  "rawMcpToolsRegistered": false,
+  "allowZeroCreditMediaApproval": false,
+  "allowPrivateBatchexecuteRpc": false,
+  "allowSilentSessionCreation": false,
+  "transportDecision": "clean_room_narrow_normal_ui_bridge_disabled_until_g6",
+  "fallbackMode": "manual_copy_import",
+  "auditFindings": [
+    {
+      "id": "FA-AUDIT-01",
+      "severity": "critical",
+      "sourceLocation": "src/index.ts:L254-L264",
+      "finding": "flow_agent_chat auto-approves credit/media requests whenever quoted_cost <= max_credits with default max_credits = 0 (0 <= 0 evaluates to true, permitting zero-credit media generation).",
+      "mitigation": "Unconditionally enforce approveMedia = false for ALL media approval prompts including cost === 0; require decline-only path if proven safe or manual rejection + durable account block."
+    },
+    {
+      "id": "FA-AUDIT-02",
+      "severity": "critical",
+      "sourceLocation": "rpc-map.json, src/protocol.ts, src/ui.ts:L15-L16",
+      "finding": "Reference uses Flow internal batchexecute RPC IDs and StreamChat internal frame interception for reads/writes.",
+      "mitigation": "Prohibit private endpoint/RPC invocation per AGENTS.md §3 and FLOW-AGENT-INTEGRATION.md §1; design normal authenticated UI interaction only."
+    },
+    {
+      "id": "FA-AUDIT-03",
+      "severity": "important",
+      "sourceLocation": "src/ui.ts:L261-L264",
+      "finding": "startNewAgentSession() clicks edit_square to silently create new sessions; raw MCP tools (flow_agent_chat, flow_agent_respond, flow_list_agent_sessions, flow_set_agent_instructions) expose unguarded agent execution.",
+      "mitigation": "Operator must select existing dedicated Flow project and conversation explicitly; forbid registering raw external Flow Agent tools in Studio MCP."
+    }
+  ],
+  "openLiveConstraintsForP6": [
+    "Verify real Flow UI selectors and Always confirmation visibility on target Google account during G6A read-only preflight.",
+    "Verify whether zero-credit media generation triggers a confirmation prompt or can be positively blocked on current Flow UI build.",
+    "Verify correlated assistant message extraction and positive no-media catalog/history evidence during operator-approved G6B (UC-P6-10)."
+  ]
+}

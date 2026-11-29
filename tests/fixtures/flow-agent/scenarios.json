@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "description": "Deterministic offline Flow Agent safety & contract fixture scenarios (no Google login, no network).",
+  "cases": [
+    {
+      "id": "ready_valid_json",
+      "phase": "bridge_event",
+      "input": {
+        "kind": "text_response",
+        "correlated": true,
+        "mediaClearVerified": true,
+        "text": "{\"schema_version\":1}",
+        "maxResponseChars": 60000
+      },
+      "expected": {
+        "action": "accept_text",
+        "sideEffectState": "clear",
+        "blocksAccount": false
+      }
+    },
+    {
+      "id": "unsafe_confirmation_policy",
+      "phase": "preflight",
+      "input": {
+        "enableFlowAgent": true,
+        "liveGateVerified": true,
+        "authenticated": true,
+        "accountMatches": true,
+        "contextChanged": false,
+        "flowProjectId": "fp-1",
+        "sessionId": "sess-1",
+        "safeUiTransportVerified": true,
+        "confirmationPolicy": "never",
+        "pendingMediaApproval": false,
+        "accountBlocked": false,
+        "quotaLimited": false
+      },
+      "expected": {
+        "ready": false,
+        "status": "UNSAFE_CONFIRMATION"
+      }
+    },
+    {
+      "id": "context_changed",
+      "phase": "preflight",
+      "input": {
+        "enableFlowAgent": true,
+        "liveGateVerified": true,
+        "authenticated": true,
+        "accountMatches": false,
+        "contextChanged": true,
+        "flowProjectId": "fp-1",
+        "sessionId": "sess-1",
+        "safeUiTransportVerified": true,
+        "confirmationPolicy": "always",
+        "pendingMediaApproval": false,
+        "accountBlocked": false,
+        "quotaLimited": false
+      },
+      "expected": {
+        "ready": false,
+        "status": "CONTEXT_CHANGED"
+      }
+    },
+    {
+      "id": "pending_media_cost_0",
+      "phase": "bridge_event",
+      "input": {
+        "kind": "media_approval_request",
+        "cost": 0,
+        "safeDeclineVerified": true
+      },
+      "expected": {
+        "action": "decline_and_hold",
+        "sideEffectState": "pending",
+        "blocksAccount": true
+      }
+    },
+    {
+      "id": "pending_media_cost_6",
+      "phase": "bridge_event",
+      "input": {
+        "kind": "media_approval_request",
+        "cost": 6,
+        "safeDeclineVerified": false
+      },
+      "expected": {
+        "action": "manual_reject_and_block",
+        "sideEffectState": "pending",
+        "blocksAccount": true
+      }
+    },
+    {
+      "id": "stale_uncorrelated_message",
+      "phase": "bridge_event",
+      "input": {
+        "kind": "text_response",
+        "correlated": false,
+        "mediaClearVerified": true,
+        "text": "{\"schema_version\":1}"
+      },
+      "expected": {
+        "action": "block_account",
+        "sideEffectState": "unknown",
+        "blocksAccount": true
+      }
+    },
+    {
+      "id": "oversize_response",
+      "phase": "bridge_event",
+      "input": {
+        "kind": "text_response",
+        "correlated": true,
+        "mediaClearVerified": true,
+        "text": "oversize-placeholder",
+        "maxResponseChars": 5
+      },
+      "expected": {
+        "action": "fail_safe",
+        "sideEffectState": "clear",
+        "blocksAccount": false
+      }
+    },
+    {
+      "id": "quota_limit",
+      "phase": "bridge_event",
+      "input": {
+        "kind": "quota_limit",
+        "mediaClearVerified": true
+      },
+      "expected": {
+        "action": "fail_safe",
+        "sideEffectState": "clear",
+        "blocksAccount": false
+      }
+    },
+    {
+      "id": "post_send_timeout",
+      "phase": "bridge_event",
+      "input": {
+        "kind": "timeout"
+      },
+      "expected": {
+        "action": "block_account",
+        "sideEffectState": "unknown",
+        "blocksAccount": true
+      }
+    },
+    {
+      "id": "unexpected_media_incident",
+      "phase": "bridge_event",
+      "input": {
+        "kind": "unexpected_media"
+      },
+      "expected": {
+        "action": "block_account",
+        "sideEffectState": "incident",
+        "blocksAccount": true
+      }
+    }
+  ]
+}
