@@ -57,7 +57,7 @@ Known limitations: Linux aarch64 primary verified; Windows/macOS smoke not run; 
 Task: T02 (NFR-04, NFR-09, NFR-11 | QA-04, QA-24, QA-29 | UC-P0-02, UC-P0-04, UC-P0-05)
 Spec status: SPECIFIED
 Implementation status: IMPLEMENTED
-Mock evidence: npm run typecheck:contracts; npm run test:unit; npm run test:security; npm run test:integration; tests/contract/schema-migrations-freeze.test.js (PASS; 38/38 upstream routes inventoried, all paid/mutation routes 403 fail-closed in mock, SQLite v1->v2->v3 parity & FK rollback verified via node:sqlite, 0 outbound egress)
+Mock evidence: npm run typecheck:contracts; npm run test:unit; npm run test:security; npm run test:integration; tests/contract/schema-migrations-freeze.test.js; tests/security/mcp-tool-guard.test.js (PASS; 38/38 upstream HTTP ops & 31/31 MCP tools inventoried, all paid/mutation routes 403 fail-closed in mock, 16 direct-spend/remote MCP tools unregistered, SQLite v1->v2->v3 parity & FK rollback verified via node:sqlite, 0 outbound egress); optional probe simulations/contract_simulation.py 33/33 OK (SIM_CONTRACT only)
 Live evidence: NOT_LIVETESTED
 
 Task: T18 (FR-19, FR-20 | QA-31, QA-32, QA-33 | UC-P0-06)

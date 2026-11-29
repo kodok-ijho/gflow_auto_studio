@@ -28,7 +28,8 @@ Dokumen ini mencatat versi runtime aktual, keputusan implementasi, hasil discove
 - **Discrepancy keamanan upstream `src/server.js`:**
   1. Upstream menerima `?token=...` pada query string URL (melanggar `docs/SECURITY-CREDITS.md` §2: *No secrets in URL*). Pada P0 (`T02`), auth lokal dibatasi hanya melalui header `x-flow-token`.
   2. Upstream tidak memeriksa header `Origin` untuk pencegahan CSRF lintas-origin. Pada P0 (`T02`), `src/infrastructure/route-guard.js` menolak setiap `Host` maupun `Origin` non-loopback (`403 FORBIDDEN_HOST` / `403 FORBIDDEN_ORIGIN`).
-  3. Upstream mengekspose seluruh 38 operasi `shapes` di `src/core.js` secara langsung lewat `POST /api/<op>` dan MCP `flow_*`. Seluruh route berbayar/mutasi/eksternal kini diinventarisasi penuh dan diblokir fail-closed (`403 PAID_ROUTE_DISABLED_IN_MOCK`) selama mode mock / sebelum Production Controller P2 (`T06`, `T08`).
+  3. Upstream mengekspose seluruh 38 operasi `shapes` di `src/core.js` secara langsung lewat `POST /api/<op>` dan 31 tool MCP `flow_*` di `src/mcp.js`. Seluruh route berbayar/mutasi/eksternal kini diinventarisasi penuh, diblokir fail-closed (`403 PAID_ROUTE_DISABLED_IN_MOCK`) di `src/server.js`, dan ke-16 tool MCP direct-spend/remote-mutation (termasuk `flow_generate`, `flow_retry`, `flow_restyle`, `flow_agent_images`, `flow_motion_transfer`, `flow_resume`) **tidak didaftarkan** di `src/mcp.js` (`getAllowedMcpTools` + `invokeGuardedMcpOperation`, diverifikasi `tests/security/mcp-tool-guard.test.js`).
+  4. Panel upstream `studio/index.html` mengharapkan objek `narration.google_key_saved` & `motion_transfer.kie_key_saved` dari `/api/status` dan membaca `data.error` sebagai string; `src/server.js` dan `studio/index.html` disesuaikan minimal agar mode `MOCK` tampil bersih tanpa error merah dan pesan error terstruktur `{ error: { code, message } }` terbaca utuh.
 
 ### Inventaris 38 Operasi Upstream `src/core.js` (`UPSTREAM_ROUTE_INVENTORY`)
 
@@ -69,3 +70,9 @@ Dokumen ini mencatat versi runtime aktual, keputusan implementasi, hasil discove
 
 - Baris ringkasan bawah tabel pada `docs/PHASE-EXIT-TESTS.md` masih mencantumkan angka pra-v1.3 (`G0: 6 UC`, `G1: 6 UC`, `G2: 10 UC`, `G3: 9 UC`, `G4: 6 UC`, `G5: 7 UC`), sedangkan baris tabel dan manifest otoritatif `contracts/phase-gates.json` memuat total **63 UC** (`G0=7`, `G1=7`, `G2=13`, `G3=11`, `G4=7`, `G5=8`, `G6A=5`, `G6B=5`).
 - `scripts/run-gate.mjs` menegakkan seluruh **63 UC** dari `contracts/phase-gates.json` secara ketat (`skip_is_failure: true`, `all_mandatory_pass: true`, `paid_tests_auto_run: false`).
+
+## 6. Offline Reference Contract Simulation Probe (`AGENTS.md` §7)
+
+- Dijalankan ulang secara lokal pada host ini: `.venv-gflow/bin/python simulations/contract_simulation.py` (`Python 3.14.4`, `jsonschema 4.26.0`, `SQLite 3.46.1`, `FFmpeg 8.1.2`).
+- Hasil: **33/33 OK** (`18.414s`, export sintetik `31.021s`, 4 klip `320x180`, audio+video, hash sumber tidak berubah, soket non-loopback diblokir).
+- Status: **SIM_CONTRACT PASS** sebagai early regression probe semata — **bukan** pengganti bukti `npm run gate:p0` ataupun verifikasi live Google Flow.
