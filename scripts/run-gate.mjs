@@ -54,7 +54,7 @@ function hasPassedPriorReport(priorReportsDir, gateId) {
   const reportPath = join(priorReportsDir, `${phase}.md`);
   if (!existsSync(reportPath)) return false;
   const content = readFileSync(reportPath, "utf8");
-  return /^-\s*Status:\s*PASS\b/m.test(content);
+  return /^-\s*Status:\s*`?PASS`?\b/m.test(content);
 }
 
 function runCommandList(commands) {

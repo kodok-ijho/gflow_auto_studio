@@ -80,7 +80,7 @@ test("G0 gate runner: blocks P1 unless prior gate G0 report explicitly records S
     assert.equal(blockedNoReport.status, "BLOCKED");
     assert.match(blockedNoReport.reason, /G0/);
 
-    writeFileSync(join(dir, "P0.md"), "# Phase P0\n- Status: PASS\n", "utf8");
+    writeFileSync(join(dir, "P0.md"), "# Phase P0\n- Status: `PASS`\n", "utf8");
     const passed = await evaluateGatePhase({
       phase: "P1",
       manifestPath,
