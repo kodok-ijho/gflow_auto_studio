@@ -1,0 +1,40 @@
+test_01_schema_and_sample (__main__.ContractTests.test_01_schema_and_sample) ... ok
+test_02_prepare_is_local (__main__.ContractTests.test_02_prepare_is_local) ... ok
+test_03_missing_consent_blocked (__main__.ContractTests.test_03_missing_consent_blocked) ... ok
+test_04_wrong_actor_hash_and_expired_consent (__main__.ContractTests.test_04_wrong_actor_hash_and_expired_consent) ... ok
+test_05_changed_context_blocks_send (__main__.ContractTests.test_05_changed_context_blocks_send) ... ok
+test_06_unsafe_policy_or_transport (__main__.ContractTests.test_06_unsafe_policy_or_transport) ... ok
+test_07_auth_or_quota_not_ready (__main__.ContractTests.test_07_auth_or_quota_not_ready) ... ok
+test_08_valid_plan_text_only (__main__.ContractTests.test_08_valid_plan_text_only) ... ok
+test_09_duplicate_run_does_not_send (__main__.ContractTests.test_09_duplicate_run_does_not_send) ... ok
+test_10_bad_json_retains_prior (__main__.ContractTests.test_10_bad_json_retains_prior) ... ok
+test_11_unknown_fields_duplicate_keys_and_fenced_json (__main__.ContractTests.test_11_unknown_fields_duplicate_keys_and_fenced_json) ... ok
+test_12_semantic_references (__main__.ContractTests.test_12_semantic_references) ... ok
+test_13_oversized_response (__main__.ContractTests.test_13_oversized_response) ... ok
+test_14_scoped_refine_preserves_locked_material (__main__.ContractTests.test_14_scoped_refine_preserves_locked_material) ... ok
+test_15_changed_lock_rejected (__main__.ContractTests.test_15_changed_lock_rejected) ... ok
+test_16_manual_import_no_login_or_calls (__main__.ContractTests.test_16_manual_import_no_login_or_calls) ... ok
+test_17_apply_is_explicit_atomic_and_idempotent (__main__.ContractTests.test_17_apply_is_explicit_atomic_and_idempotent) ... ok
+test_18_apply_preserves_existing_scene (__main__.ContractTests.test_18_apply_preserves_existing_scene) ... ok
+test_19_media_approval_positive_cost_stops (__main__.ContractTests.test_19_media_approval_positive_cost_stops) ... ok
+test_20_media_approval_zero_cost_stops (__main__.ContractTests.test_20_media_approval_zero_cost_stops) ... ok
+test_21_timeout_durable_block_after_restart (__main__.ContractTests.test_21_timeout_durable_block_after_restart) ... ok
+test_22_stale_response_cannot_apply (__main__.ContractTests.test_22_stale_response_cannot_apply) ... ok
+test_23_unverified_media_clearance_blocks (__main__.ContractTests.test_23_unverified_media_clearance_blocks) ... ok
+test_24_quota_response_no_auto_retry (__main__.ContractTests.test_24_quota_response_no_auto_retry) ... ok
+test_25_unexpected_media_incident_and_charge_projection (__main__.ContractTests.test_25_unexpected_media_incident_and_charge_projection) ... ok
+test_26_shared_lease_blocks_render_and_planner (__main__.ContractTests.test_26_shared_lease_blocks_render_and_planner) ... ok
+test_27_render_requires_separate_consent (__main__.ContractTests.test_27_render_requires_separate_consent) ... ok
+test_28_quote_capability_and_budget (__main__.ContractTests.test_28_quote_capability_and_budget) ... ok
+test_29_render_once_and_credit_reconciliation (__main__.ContractTests.test_29_render_once_and_credit_reconciliation) ... ok
+test_30_unknown_render_blocks_planning (__main__.ContractTests.test_30_unknown_render_blocks_planning) ... ok
+test_31_native_extend_requires_same_binding (__main__.ContractTests.test_31_native_extend_requires_same_binding) ... ok
+test_32_sql_foreign_keys_and_integrity (__main__.ContractTests.test_32_sql_foreign_keys_and_integrity) ... ok
+test_33_synthetic_four_shot_export_and_last_frame (__main__.LocalMediaTests.test_33_synthetic_four_shot_export_and_last_frame) ... ok
+
+----------------------------------------------------------------------
+Ran 33 tests in 1.571s
+
+OK
+
+Synthetic export actual duration: 31.021s; 4 clips, 320x180, audio+video; source hashes unchanged.

@@ -52,6 +52,8 @@ Satu workspace lokal dari prompt ide awal hingga video final. Google Flow Agent 
 | [examples/story-plan.example.json](examples/story-plan.example.json) | Structured plan contoh |
 | [examples/storyboard.example.json](examples/storyboard.example.json) | Contoh film latihan |
 | [examples/.env.example](examples/.env.example) | Konfigurasi mock yang aman |
+| [SIMULATION-REPORT](docs/SIMULATION-REPORT.md) | Executable offline contract simulation (33 probes), not phase-gate/live verification |
+| [Simulation harness](simulations/README.md) | Repeatable Python + SQLite + FFmpeg probe, fake Flow replies |
 | [VALIDATION.md](VALIDATION.md) | Hasil pemeriksaan paket dan batasan |
 
 ## Handoff
