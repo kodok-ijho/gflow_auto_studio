@@ -1,7 +1,7 @@
 # Production workflow and media pipeline
 
 ## 1. Film lifecycle
-Brief → AI Story Studio Proposal → Review/refine/apply → Assets → Board → Generate stills (optional) → Generate shots → Review takes → Assemble timeline → Audio/captions → Export → Archive/backup. Local project can operate fully in mock mode. Agents propose structured drafts; operator approves spending and final take selection.
+Brief/manual material → Full AI / Manual / Hybrid → AI Story Studio Proposal → Review/refine/apply → Assets → Board → Generate stills (optional) → Generate shots → Review takes → Assemble timeline → Audio/captions → Export → Archive/backup. Local project can operate fully in mock mode. Agents propose structured drafts; operator approves spending and final take selection.
 
 ## 2. Storyboard contract
 Each scene has ordered shots, title/brief/narration; each shot has immutable revision:
@@ -50,3 +50,6 @@ Select take without deleting sibling. Rerender new approval. If user edits promp
 
 ## 7. From AI proposal to real production
 Source of storyboard may be AI Story Studio, manual editor or legacy import. Brief-to-plan produces draft only; approval/apply establishes canonical board revisions and placeholder reference requirements. Character sheet prompt, environment still and per-shot still prompt are separate asset generation preparations (T2I/I2I with explicit quote and approval); when actual result is selected, attach internal asset ID. Video modes and native Extend dependencies validated against current render capability and selected take only. Plan may suggest approximate duration; export uses actual durations. Include story proposal revision/map provenance in export manifest where available. Never mark storyboard thumbnail generated until actual asset validated. Story edits after render create revision and do not mutate existing takes; no auto re-render. See [AI-STORY-STUDIO.md](AI-STORY-STUDIO.md).
+
+## 8. Unified Flow planning and rendering
+Flow Agent can generate the text character bible, story/shot/storyboard and prompts via safe text-only query after explicit consent; review/refine/Apply is local. User's own storyline, profiles, shot list, references and prompts may be entered/imported with locks; no forced AI or login in Manual mode. Provider-independent requested mode/length stays suggestion until render preflight. Actual character sheet, visual storyboard, environment still, video and Extend each use separate Generation Engine prepare/quote/approval, including zero-credit media. Flow Agent quota is not render budget. Planner never approves generation or uploads reference bytes. Unexpected media/pending action blocks Flow account sends until reconciliation; see [FLOW-AGENT-INTEGRATION.md](FLOW-AGENT-INTEGRATION.md).

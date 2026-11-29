@@ -28,3 +28,5 @@ Unapproved paid calls: 0 required. Duplicate submit: 0 required. Unknown charge 
 - Reviewer/agent evidence checked:
 - Next phase allowed: yes/no
 - Notes (do not leave blank if BLOCKED):
+
+For Flow Agent: record bridge/UI version, mapped account/project/conversation (redacted), Always observed/time, no-media guard, query consent/count/unknown allowance, response schema and lock diff, zero media approval/generation calls, incident/block/reconciliation and charge evidence if applicable. No live test without consent; mark BLOCKED/NOT_RUN when evidence absent.

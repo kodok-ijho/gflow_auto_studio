@@ -1,16 +1,15 @@
-# Documentation validation — v1.2
+# Documentation validation — v1.3
 
 Date: 29 November 2026. Documentation and reference contracts only; no application code or live integration delivered.
 
 ## Static checks
-- PRD 33 requirements, roadmap tasks, QA and 52 phase-exit use-case IDs aligned with manifest; local links verified.
-- SQLite full schema v2 and additive v1→v2 migration exercised in clean in-memory DB; prior sample project retained, FK/integrity checks.
-- StoryPlan example checked against JSON Schema and semantic checks (unique IDs, resolved refs and forward-free dependencies, target duration); storyboard sample valid.
-- Contract TypeScript definitions target interface; compiler/runtime implementation deferred to P0.
+- 36 PRD requirements, 31 roadmap task IDs, 43 QA IDs and 63 unique phase-exit use-case IDs aligned with traceability and manifest; local Markdown links checked.
+- SQLite full schema v3, v1→v2→v3 sequence and migration of populated v2 fixture tested in memory. Existing project, account, brief, creative run, consent, proposal/application and prior-proposal reference rows preserved. Foreign keys/integrity, versions, table/column/index/FK parity and new flow_agent provider/origin checked. Simulated pending-block projection, invalid policy/account/unchecked reconciliation rejected by SQL constraints; confirmed reconciliation accepted. Actual domain transactions, lease and guard implementation deferred to phases.
+- StoryPlan example validated against unchanged JSON Schema v1 (existing fixture); provider provenance stored outside plan. Contract TypeScript shapes updated; compiler and runtime implementation deferred to P0.
 - All mandatory UCs remain NOT_RUN. Static checks are not phase-gate or live provider execution.
 
 ## Not validated
-- No upstream app source import, installed engine/SDK, actual Google or creative-provider login, API charge, render, platform smoke, or deployment.
-- Creative provider adapter behavior, available SDK flags/models and actual Flow capabilities/price depend on runtime. P0/P6 verify; no credentials required P0–P5 mock.
-- No promise multi-segment native Extend across accounts; unsupported modes disabled.
-- v1.2 user-approved feature addition: AI Story Studio mandatory (FR-19–22), separate cost/consent. Google Flow rendering requires distinct login/approval.
+- No upstream app source import, installed engine/SDK/Flow Agent bridge, actual Google or creative-provider login, text query, API charge, render, platform smoke, or deployment.
+- Google Flow Agent documentation and third-party README inspected; safe no-media transport (including free media), version/selector/confirmation behavior, response correlation, JSON output, applicable quota and actual cost remain unverified. P0 source/license review and P6 live evidence are required. Flow Agent is preferred only after G6A/G6B PASS; automated path remains disabled if unsafe; manual copy/import fallback.
+- No promise of multi-segment native Extend across accounts; unsupported modes disabled.
+- v1.3 user-approved feature: Flow Agent preferred live, mock remains default; FR-23–25, ADR-15, manual/hybrid and hard separation of one-query consent from image/video approval.

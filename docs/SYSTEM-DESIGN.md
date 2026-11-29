@@ -11,6 +11,11 @@ flowchart TB
   G --> C
   C --> CR[Creative controller and validator]
   CR --> CP[Mock / OpenAI / Gemini / local / MCP handoff]
+  CR --> FA[Flow Agent text-only guard]
+  FA --> L[Global account lease and planner incident block]
+  Q --> L
+  FA --> B3[Verified dedicated Chrome session]
+  B3 --> GF
   CR --> DB[(SQLite metadata and ledger)]
   C --> DB
   C --> F[Asset store]
@@ -35,7 +40,8 @@ flowchart TB
 | UI | state, review, edit plan, approval ceremony, progress | directly accessing provider or manipulating DB |
 | HTTP/MCP | validate, local auth, request IDs, version, invoke service | alternative unguarded generation routes |
 | Creative controller | brief revisions, consent, structured planning, refine, validate, apply transaction | direct render or Flow credit mutation |
-| Creative adapters | bounded text-only completion, usage/evidence | tools, browser auth, arbitrary side effects, paid retry |
+| Creative adapters | bounded text-only completion, usage/evidence; Flow Agent requires verified browser binding and guard | raw tools, credential handling, media approvals, arbitrary side effects, paid retry |
+| Flow Agent guard | exact consent, normal UI text submit, shared lease, policy recheck, safe decline, response correlation and account incident holds | media generation/approval (even zero credits), arbitrary MCP/browser commands, automatic fallback |
 | Project/Board service | revision lock, export/import, bindings and asset roles | provider IDs as internal primary keys |
 | Controller | plan, validate, snapshot, quote, approve, queue, reconcile | executing raw UI commands |
 | EngineRouter | capability snapshot and adapter selection | silent downgrade, cross-account fallback |
@@ -57,7 +63,8 @@ src/
   storyboard.js              # projection/import/export
   domain/{projects,boards,assets,approvals,jobs,ledger,timeline}.js
   creative/{controller,briefs,proposals,validator,apply,consent}.js
-  creative/providers/{mock,openai,gemini,local,mcp-handoff}.js
+  creative/providers/{mock,flow-agent,openai,gemini,local,mcp-handoff}.js
+  creative/flow-agent/{bridge,preflight,policy,correlate,reconcile}.js
   engines/{router,base,mock,gflow,legacy-flow}.js
   infrastructure/{db,migrations,lease,process,redact,config}.js
   media.js / assemble.js / captions.js / narrate.js
@@ -139,4 +146,31 @@ Some CLI commands block and only expose JSON after render. If no intermediate ac
 Health map: DB read/write, FFmpeg, Python, gflow version, browser availability, provider auth, caps, disk, queue/unknown holds. Metrics local: queue depth, run duration, stage, counts, quote/actual/unknown, errors by category. Append audit events with actor (operator/agent/system), request/job IDs, old/new state, timestamp and redacted summary. Keep rotating logs (default 7 days or 50 MB configurable). Approval UI must not rely on log output; DB ledger authoritative.
 
 ## 8. Creative state and boundary
-Separate controller for planning but common project store and auth. Creative run state: PREPARED → CONSENTED (remote only) → RUNNING (persist marker before call) → VALIDATING → PROPOSAL_READY or INVALID/FAILED_SAFE/FAILED_FINAL/UNKNOWN/ABANDONED. For local/mock and import, no external consent required. UNKNOWN is not retried automatically; creative requests have independent rate/concurrency and usage ledger (not Flow credit). Invalid proposal never writes storyboard. A proposal revision is immutable; edits create next revision. Apply an accepted revision with expected project version and idempotency key in a transaction; preserve prior scenes/takes and mapping. Source for planner is text brief plus explicit existing summary/locks; media bytes are not sent to creative provider. Provider endpoint/model selected by user and config, no raw tools. Actual image/video prompts go only through render controller after apply and separate approval. See [AI-STORY-STUDIO.md](AI-STORY-STUDIO.md).
+Separate controller for planning but common project store and auth. Creative run state: PREPARED → CONSENTED (remote only) → RUNNING (persist marker before call) → VALIDATING → PROPOSAL_READY or INVALID/FAILED_SAFE/FAILED_FINAL/UNKNOWN/ABANDONED. For local/mock and import, no external consent required. UNKNOWN is not retried automatically; creative requests have independent usage metadata. Flow Agent uses shared global account lease with generation, separate Agent query quota, and persistent media-side-effect block; cloud API cost is not Flow credit. Invalid proposal never writes storyboard. A proposal revision is immutable; edits create next revision. Apply an accepted revision with expected project version and idempotency key in a transaction; preserve prior scenes/takes and mapping. Source for planner is text brief plus explicit existing summary/locks; media bytes are not sent to creative provider. Provider endpoint/model selected by user and config, no raw tools. Actual image/video prompts go only through render controller after apply and separate approval. See [AI-STORY-STUDIO.md](AI-STORY-STUDIO.md).
+
+## 9. Flow Agent planning sequence
+```mermaid
+sequenceDiagram
+  participant U as Operator
+  participant C as Creative controller
+  participant D as SQLite and account gate
+  participant B as Narrow Flow Agent bridge
+  U->>C: Prepare (provider, context, local bounds)
+  C->>B: Read-only readiness, Always confirmation, no pending action
+  C-->>U: Exact text request and quota consent
+  U->>C: Confirm one text query
+  C->>D: Acquire global account lease, verify no unresolved blocks
+  C->>B: Recheck binding and policy
+  C->>D: Persist RUNNING marker and pending side-effect state
+  C->>B: Submit text once (no media action)
+  alt Completed response, positively verified no media side effects
+    B-->>C: Correlated text and evidence
+    C->>D: Persist clear state, validate JSON and proposal
+    C-->>U: Review or validation error
+  else Pending media approval, unexpected media or ambiguous send
+    B-->>C: Decline-only if safe, no approval
+    C->>D: Persist block and evidence, reconcile read-only
+    C-->>U: Blocked/unknown; no auto retry
+  end
+```
+Binding and one-query consent are part of immutable request hash; Flow Agent does not claim SDK token enforcement. Pending/unknown/incident rows block the account after restart and lease expiry, even if ordinary job ledger has no render job. Other providers continue only if independently safe. See [FLOW-AGENT-INTEGRATION.md](FLOW-AGENT-INTEGRATION.md) and [DATA-MODEL.md](DATA-MODEL.md).

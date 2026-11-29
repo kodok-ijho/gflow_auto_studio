@@ -1,4 +1,4 @@
--- SQLite schema v2 draft. Application layer must enforce cross-project invariants
+-- SQLite schema v3 draft. Application layer must enforce cross-project invariants
 -- and state transitions in transactions. Not a production migration runner.
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
@@ -285,7 +285,7 @@ CREATE TABLE creative_runs (
   project_id TEXT NOT NULL REFERENCES projects(id),
   brief_id TEXT NOT NULL REFERENCES story_briefs(id),
   prior_proposal_id TEXT REFERENCES story_proposals(id),
-  provider TEXT NOT NULL CHECK(provider IN ('mock','openai','gemini','local','mcp_handoff')),
+  provider TEXT NOT NULL CHECK(provider IN ('mock','flow_agent','openai','gemini','local','mcp_handoff')),
   model TEXT NOT NULL,
   request_hash TEXT NOT NULL,
   request_json TEXT NOT NULL,
@@ -318,7 +318,7 @@ CREATE TABLE story_proposals (
   run_id TEXT UNIQUE REFERENCES creative_runs(id),
   parent_id TEXT REFERENCES story_proposals(id),
   revision INTEGER NOT NULL CHECK(revision>0),
-  origin TEXT NOT NULL CHECK(origin IN ('mock','openai','gemini','local','mcp_handoff','manual')),
+  origin TEXT NOT NULL CHECK(origin IN ('mock','flow_agent','openai','gemini','local','mcp_handoff','manual')),
   plan_json TEXT NOT NULL,
   plan_hash TEXT NOT NULL,
   validation_json TEXT NOT NULL,
@@ -339,10 +339,28 @@ CREATE TABLE story_applications (
   applied_at TEXT NOT NULL,
   UNIQUE(project_id,request_key)
 );
+CREATE TABLE flow_agent_runs (
+  run_id TEXT PRIMARY KEY REFERENCES creative_runs(id),
+  account_id TEXT NOT NULL REFERENCES accounts(id),
+  flow_project_id TEXT NOT NULL CHECK(length(trim(flow_project_id))>0),
+  session_id TEXT NOT NULL CHECK(length(trim(session_id))>0),
+  confirmation_policy TEXT NOT NULL CHECK(confirmation_policy='always'),
+  policy_observed_at TEXT NOT NULL,
+  query_status TEXT NOT NULL DEFAULT 'not_sent' CHECK(query_status IN ('not_sent','observed','unknown','limit_reached')),
+  remaining_queries INTEGER CHECK(remaining_queries>=0),
+  side_effect_state TEXT NOT NULL DEFAULT 'not_sent' CHECK(side_effect_state IN ('not_sent','pending','clear','unknown','incident','reconciled')),
+  charge_credits INTEGER CHECK(charge_credits>=0),
+  evidence_json TEXT NOT NULL DEFAULT '{}',
+  reconciled_at TEXT,
+  CHECK(side_effect_state<>'reconciled' OR (reconciled_at IS NOT NULL AND charge_credits IS NOT NULL)),
+  CHECK(side_effect_state<>'clear' OR charge_credits IS NULL OR charge_credits=0)
+);
+CREATE INDEX flow_agent_account_block ON flow_agent_runs(account_id,side_effect_state);
 CREATE INDEX creative_runs_project_state ON creative_runs(project_id,state,created_at);
 CREATE INDEX story_proposals_project_revision ON story_proposals(project_id,revision);
 INSERT INTO schema_migrations(version,applied_at) VALUES(1,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
 INSERT INTO schema_migrations(version,applied_at) VALUES(2,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+INSERT INTO schema_migrations(version,applied_at) VALUES(3,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
 COMMIT;
 -- SQL constraints supplement domain checks: approval hash/expiry/cap, cross-project asset links,
 -- lease fencing, append-only ledger/audit, dependency cycles, quote certainty, current balance,
