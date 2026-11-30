@@ -158,7 +158,32 @@ export const DEFAULT_GATE_UC_MAP = Object.freeze({
       { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p4-edit-upscale-provenance.test.js"] }
     ]
   },
-  P5: {},
+  P5: {
+    "UC-P5-01": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p5-api-mcp-parity.test.js"] }
+    ],
+    "UC-P5-02": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p5-e2e-film-and-story.test.js"] }
+    ],
+    "UC-P5-03": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/security/p5-security-adversarial.test.js"] }
+    ],
+    "UC-P5-04": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p5-ops-recovery-release.test.js"] }
+    ],
+    "UC-P5-05": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p5-ops-recovery-release.test.js"] }
+    ],
+    "UC-P5-06": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p5-ops-recovery-release.test.js"] }
+    ],
+    "UC-P5-07": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p5-e2e-film-and-story.test.js"] }
+    ],
+    "UC-P5-08": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p5-unified-flow-adversarial.test.js"] }
+    ]
+  },
   P6: {}
 });
 
