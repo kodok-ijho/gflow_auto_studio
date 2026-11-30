@@ -12,8 +12,11 @@ import { shapes } from "./core.js";
 import { loadStudioConfig } from "./infrastructure/config.js";
 import { redactSensitive } from "./infrastructure/redact.js";
 import { evaluateUpstreamRouteAccess, isLoopbackHostHeader, isLoopbackOriginHeader } from "./infrastructure/route-guard.js";
+import { createStudioRuntime } from "./api/runtime.js";
+import { createRestV1Handler } from "./api/rest-v1.js";
 
 const NAME = "flow-studio";
+const STUDIO_DIR = fileURLToPath(new URL("../studio/", import.meta.url));
 const PANEL = fileURLToPath(new URL("../studio/index.html", import.meta.url));
 const MAX_UPLOAD = 300 * 1024 * 1024;
 
@@ -126,7 +129,18 @@ function buildV1Health(studio, config) {
   };
 }
 
-export function createStudioHttpServer({ studio, config = loadStudioConfig(), onHandover = () => {}, token = randomBytes(32).toString("hex") }) {
+export function createStudioHttpServer({ studio, config = loadStudioConfig(), runtime = null, onHandover = () => {}, token = randomBytes(32).toString("hex") }) {
+  let activeRuntime = runtime;
+  let restV1Handler = activeRuntime ? createRestV1Handler({ runtime: activeRuntime, send, sendError, readBody: body }) : null;
+
+  function ensureRestHandler() {
+    if (!restV1Handler) {
+      activeRuntime = createStudioRuntime({ config });
+      restV1Handler = createRestV1Handler({ runtime: activeRuntime, send, sendError, readBody: body });
+    }
+    return restV1Handler;
+  }
+
   const server = createServer(async (req, res) => {
     const requestId = randomUUID();
     try {
@@ -153,13 +167,27 @@ export function createStudioHttpServer({ studio, config = loadStudioConfig(), on
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
           "x-content-type-options": "nosniff",
+          "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self';"
         });
         return res.end(readFileSync(PANEL, "utf8").replace("__TOKEN__", token));
+      }
+      if (req.method === "GET" && (url.pathname === "/studio/styles.css" || url.pathname === "/studio/app.js")) {
+        const assetFile = join(STUDIO_DIR, basename(url.pathname));
+        if (!existsSync(assetFile)) return sendError(res, 404, "NOT_FOUND", "Static asset not found.", requestId);
+        const ct = url.pathname.endsWith(".css") ? "text/css; charset=utf-8" : "application/javascript; charset=utf-8";
+        res.writeHead(200, { "content-type": ct, "cache-control": "no-store", "x-content-type-options": "nosniff" });
+        return res.end(readFileSync(assetFile, "utf8"));
       }
 
       // Security control: require local session secret strictly in header (no secrets in URL query params).
       if (req.headers["x-flow-token"] !== token) {
         return sendError(res, 401, "UNAUTHORIZED", "Missing or invalid local session token. Reload the panel.", requestId);
+      }
+
+      // Mount authoritative v1 REST API (shares ProductionController, CreativeController & SQLite store)
+      if (url.pathname.startsWith("/api/v1/")) {
+        const handled = await ensureRestHandler()(req, res, url, requestId);
+        if (handled) return;
       }
 
       const access = evaluateUpstreamRouteAccess({
