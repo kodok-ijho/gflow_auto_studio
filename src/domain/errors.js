@@ -1,6 +1,7 @@
 export class DomainError extends Error {
   constructor(code, message, status = 400, details = undefined) {
-    super(message);
+    const formatted = typeof message === "string" && message.includes(code) ? message : `${code}: ${message}`;
+    super(formatted);
     this.name = "DomainError";
     this.code = code;
     this.status = status;
