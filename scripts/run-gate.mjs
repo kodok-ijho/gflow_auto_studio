@@ -135,7 +135,29 @@ export const DEFAULT_GATE_UC_MAP = Object.freeze({
       { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p3-story-studio-flow-agent-ui.test.js"] }
     ]
   },
-  P4: {},
+  P4: {
+    "UC-P4-01": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p4-timeline-export.test.js"] }
+    ],
+    "UC-P4-02": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p4-timeline-export.test.js"] }
+    ],
+    "UC-P4-03": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p4-timeline-export.test.js"] }
+    ],
+    "UC-P4-04": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p4-timeline-export.test.js"] }
+    ],
+    "UC-P4-05": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p4-edit-upscale-provenance.test.js"] }
+    ],
+    "UC-P4-06": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p4-edit-upscale-provenance.test.js"] }
+    ],
+    "UC-P4-07": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p4-edit-upscale-provenance.test.js"] }
+    ]
+  },
   P5: {},
   P6: {}
 });
