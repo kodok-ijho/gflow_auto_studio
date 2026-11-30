@@ -27,7 +27,9 @@
     "gate:p3": "node scripts/run-gate.mjs P3 --write-evidence docs/evidence/p3-gate-output.txt",
     "gate:p4": "node scripts/run-gate.mjs P4 --write-evidence docs/evidence/p4-gate-output.txt",
     "gate:p5": "node scripts/run-gate.mjs P5 --write-evidence docs/evidence/p5-gate-output.txt",
-    "gate:p6:readonly": "node scripts/p6-readonly-preflight.mjs --write-evidence docs/evidence/p6a-readonly-output.txt"
+    "gate:p6:readonly": "node scripts/p6-readonly-preflight.mjs --write-evidence docs/evidence/p6a-readonly-output.txt",
+    "p6:live": "node scripts/p6-live-smoke.mjs",
+    "p6:flow-agent:probe": "node scripts/p6-flow-agent-probe.mjs"
   },
   "engines": {
     "node": ">=22"
