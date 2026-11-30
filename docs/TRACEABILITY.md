@@ -107,6 +107,12 @@ Spec status: SPECIFIED
 Implementation status: IMPLEMENTED
 Mock evidence: npm run gate:p3 (PASS; StudioRuntime + guarded /api/v1 REST endpoints + UI one-time approval/consent nonces + take review/stale indicator + Native Extend binding guard + FFmpeg Frame Chaining + responsive/a11y XSS-safe Studio UI + 5-tab AI Story Studio + Flow Agent safe UI & Manual/Hybrid JSON fallback; 100-shot board <2s)
 Live evidence: NOT_LIVETESTED
+
+Task: T12/T13/T22/T29 (FR-08, FR-12, FR-13, FR-14, FR-22, FR-24, NFR-08 | QA-09, QA-18, QA-19, QA-20, QA-35, QA-36, QA-42 | UC-P4-01..UC-P4-07)
+Spec status: SPECIFIED
+Implementation status: IMPLEMENTED
+Mock evidence: npm run gate:p4 (PASS; non-destructive timeline continuity 8+7+7=22s & combined dedup, trim validation, local FFmpeg H.264/AAC 16:9 & 9:16 exporter, audio mix + SRT/VTT + graceful optional Kokoro/Whisper disable, disk-full/cancel staging cleanup, guarded V2V edit/upscale, full Story Studio & Flow Agent export manifest provenance)
+Live evidence: NOT_LIVETESTED
 ```
 
 ## Status/evidence template for implementers
