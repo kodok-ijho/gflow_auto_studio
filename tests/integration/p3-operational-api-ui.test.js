@@ -226,6 +226,7 @@ test("UC-P3-07: Responsive CSS breakpoints (360/768/1024/1440), WCAG a11y, XSS-s
     const js = readFileSync("studio/app.js", "utf8");
 
     // A11y & design-system assertions
+    assert.match(css, /\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
     assert.match(html, /class="skip-link"/);
     assert.match(html, /aria-live="polite"/);
     assert.match(html, /role="alert"/);
@@ -264,6 +265,26 @@ test("UC-P3-07: Responsive CSS breakpoints (360/768/1024/1440), WCAG a11y, XSS-s
     assert.equal(boardRes.status, 200);
     assert.equal(boardRes.json.scenes[0].shots.length, 100);
     assert.ok(elapsedMs < 2000, `100-shot board load took ${elapsedMs}ms (limit 2000ms)`);
+
+    // Regression: lazy runtime initialization using config.home (no explicit workspaceRoot) works cleanly
+    const lazyDir = mkdtempSync(join(tmpdir(), "p3-lazy-home-"));
+    const lazyCfg = loadStudioConfig({ STUDIO_MODE: "mock", STUDIO_HOST: "127.0.0.1", STUDIO_PORT: "0", STUDIO_HOME: lazyDir });
+    const lazySrvObj = createStudioHttpServer({ studio: { working: false, jobs: new Map() }, config: lazyCfg });
+    await new Promise((ok) => lazySrvObj.server.listen(0, "127.0.0.1", ok));
+    try {
+      const lazyPort = lazySrvObj.server.address().port;
+      const lazyRes = await fetch(`http://127.0.0.1:${lazyPort}/api/v1/projects`, {
+        method: "POST",
+        headers: { "x-flow-token": lazySrvObj.token, "x-studio-ui": "1", "content-type": "application/json" },
+        body: JSON.stringify({ title: "Lazy Boot Demo" })
+      });
+      assert.equal(lazyRes.status, 201);
+    } finally {
+      lazySrvObj.server.closeAllConnections?.();
+      await new Promise((ok) => lazySrvObj.server.close(ok));
+      rmSync(lazyDir, { recursive: true, force: true });
+    }
+
     assert.equal(egress.blockedAttempts.length, 0);
   } finally {
     await srv.close();

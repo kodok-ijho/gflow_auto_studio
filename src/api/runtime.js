@@ -61,7 +61,7 @@ export function createStudioRuntime({
   enableFlowAgentForTest = false,
   flowAgentLiveGateVerifiedForTest = false
 } = {}) {
-  const root = workspaceRoot || config.workspaceDir;
+  const root = workspaceRoot || config.workspaceDir || config.home;
   mkdirSync(root, { recursive: true });
   const resolvedDbPath = dbPath || join(root, "studio.sqlite3");
 
