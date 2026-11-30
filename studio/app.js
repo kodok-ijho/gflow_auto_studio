@@ -1029,6 +1029,7 @@
     }
   });
 
+  document.getElementById("btn-open-media").addEventListener("click", () => switchView("characters"));
   document.getElementById("btn-open-settings").addEventListener("click", () => switchView("settings"));
   document.getElementById("btn-refresh-logs").addEventListener("click", loadRecentLogs);
   document.getElementById("btn-workspace-backup").addEventListener("click", async () => {
