@@ -59,7 +59,47 @@ export const DEFAULT_GATE_UC_MAP = Object.freeze({
       { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p1-flow-agent-persistence.test.js"] }
     ]
   },
-  P2: {},
+  P2: {
+    "UC-P2-01": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/contract/p2-engines-gflow.test.js"] }
+    ],
+    "UC-P2-02": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p2-production-controller.test.js"] }
+    ],
+    "UC-P2-03": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p2-production-controller.test.js"] }
+    ],
+    "UC-P2-04": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p2-production-controller.test.js"] }
+    ],
+    "UC-P2-05": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p2-production-controller.test.js"] }
+    ],
+    "UC-P2-06": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p2-production-controller.test.js"] }
+    ],
+    "UC-P2-07": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/contract/p2-engines-gflow.test.js"] }
+    ],
+    "UC-P2-08": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p2-production-controller.test.js"] }
+    ],
+    "UC-P2-09": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p2-creative-adapters.test.js"] }
+    ],
+    "UC-P2-10": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p2-creative-adapters.test.js"] }
+    ],
+    "UC-P2-11": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p2-flow-agent-bridge.test.js"] }
+    ],
+    "UC-P2-12": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p2-flow-agent-bridge.test.js"] }
+    ],
+    "UC-P2-13": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p2-flow-agent-bridge.test.js"] }
+    ]
+  },
   P3: {},
   P4: {},
   P5: {},
