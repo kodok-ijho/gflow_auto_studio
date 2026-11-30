@@ -132,12 +132,23 @@ export function createMockEngineAdapter(options = {}) {
       if (isImage) {
         writeFileSync(outPath, SYNTHETIC_PNG);
       } else if (adapter.syntheticVideoRealFfmpeg) {
-        const durSec = snapshot.operation === "native_extend" ? 7 : Math.max(1, Math.round((snapshot.targetDurationMs ?? adapter.syntheticDurationSec * 1000) / 1000));
+        const durSec = snapshot.operation === "native_extend" ? 7 : Math.max(1, Math.min(adapter.syntheticDurationSec, Math.round((snapshot.targetDurationMs ?? adapter.syntheticDurationSec * 1000) / 1000)));
         const isPortrait = snapshot.aspect === "9:16";
+        const palette = {
+          t2v: "0x1d4ed8",
+          i2v: "0x2459a5",
+          r2v: "0x086d63",
+          native_extend: "0x087545",
+          frame_chain: "0x0f766e",
+          v2v_edit: "0x9a5b05",
+          upscale: "0x059669"
+        };
         generateSyntheticMp4(outPath, {
           durationSec: Math.min(durSec, 8),
           width: isPortrait ? 180 : 320,
-          height: isPortrait ? 320 : 180
+          height: isPortrait ? 320 : 180,
+          color: palette[snapshot.operation] || "0x1d4ed8",
+          freq: 400 + (adapter.invocationCount % 10) * 35
         });
       } else {
         // Lightweight valid ftyp MP4 header bytes for fast unit/integration tests
