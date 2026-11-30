@@ -62,6 +62,7 @@ export function createGflowEngineAdapter({ enabled = false, binPath = "", expect
       PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin",
       HOME: process.env.HOME || "/tmp",
       NO_COLOR: "1",
+      GFLOW_CLI_TELEMETRY: "0",
       ...(process.env.FAKE_GFLOW_MODE ? { FAKE_GFLOW_MODE: process.env.FAKE_GFLOW_MODE } : {})
     };
     return execFileAsync(safeBin, argv, {

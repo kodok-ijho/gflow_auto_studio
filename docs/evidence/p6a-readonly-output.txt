@@ -1,0 +1,114 @@
+=== Gate G6A (P6 Read-Only Preflight) | Mode: LIVE_READ_ONLY | Status: BLOCKED ===
+Date UTC: 2026-11-30T11:55:53.762Z
+Paid Invocations: 0 | Flow Agent Text Queries Sent: 0
+Host: linux/arm64 | Node v22.22.1 | Display: false | Desktop Browser: none
+gflow-cli: gflow, version 0.108.0 | Profiles: none
+
+UC ID     | Status  | Summary
+----------|---------|--------
+UC-P6-01  | BLOCKED | gflow 0.108.0 verified, but 0 signed-in Flow profiles. Host has no GUI display/desktop Chrome (Android PRoot headless); run manual `gflow auth login` on a host with a real browser (or Termux-X11 + Chromium).
+UC-P6-02  | BLOCKED | Requires verified signed-in Flow profile from UC-P6-01 before read-only credits/model capability probe (0 paid calls).
+UC-P6-03  | PASS    | Disabled live engine fails closed (0 submits, 0 billing) while mock studio remains fully usable.
+UC-P6-07  | PASS    | Non-Flow creative readiness verified with Google Flow disconnected: unconfigured cloud keys cleanly disabled, mock & MCP handoff ready, 0 external calls, 0 secret leaks.
+UC-P6-09  | BLOCKED | Flow Agent remains fail-closed (MOCK, STUDIO_ENABLE_FLOW_AGENT=false). Requires manual browser login, dedicated Flow project/session selection, verified Always policy, and UI no-media guard.
+
+=== Redacted Diagnostics JSON ===
+{
+  "date_utc": "2026-11-30T11:55:53.762Z",
+  "g5_prerequisite_pass": true,
+  "paid_invocations": 0,
+  "flow_agent_queries_sent": 0,
+  "host": {
+    "platform": "linux",
+    "arch": "arm64",
+    "node": "v22.22.1",
+    "display_available": false,
+    "desktop_browser_found": null
+  },
+  "gflow_bin": "/root/project/gflow_auto_studio/.venv-gflow/bin/gflow",
+  "gflow_version": "gflow, version 0.108.0",
+  "gflow_profiles_raw": "No profiles found.",
+  "creative_providers": {
+    "mock": {
+      "id": "mock",
+      "ready": true,
+      "configured": true,
+      "models": [
+        "mock-story-v1"
+      ],
+      "tokenEnforcement": "none",
+      "requiresGoogleFlowLogin": false,
+      "requiresSeparateApiKey": false,
+      "status": "MOCK",
+      "reason": "Deterministic local offline mock provider"
+    },
+    "flow_agent": {
+      "id": "flow_agent",
+      "ready": false,
+      "configured": false,
+      "models": [],
+      "modelMarker": "flow-agent-managed",
+      "tokenEnforcement": "local_bounds_only",
+      "requiresGoogleFlowLogin": true,
+      "requiresSeparateApiKey": false,
+      "status": "MOCK",
+      "reason": "Disabled by default (STUDIO_ENABLE_FLOW_AGENT=false); manual Copy Prompt + JSON import available."
+    },
+    "openai": {
+      "id": "openai",
+      "ready": false,
+      "configured": false,
+      "models": [],
+      "sdkPinnedVersion": "7.65.0",
+      "tokenEnforcement": "sdk_param",
+      "requiresGoogleFlowLogin": false,
+      "requiresSeparateApiKey": true,
+      "status": "UNCONFIGURED",
+      "reason": "No OPENAI_API_KEY configured in operator secret store/env."
+    },
+    "gemini": {
+      "id": "gemini",
+      "ready": false,
+      "configured": false,
+      "models": [],
+      "sdkPinnedVersion": "3.6.1",
+      "tokenEnforcement": "sdk_param",
+      "requiresGoogleFlowLogin": false,
+      "requiresSeparateApiKey": true,
+      "status": "UNCONFIGURED",
+      "reason": "No GEMINI_API_KEY configured in operator secret store/env."
+    },
+    "local": {
+      "id": "local",
+      "ready": false,
+      "configured": false,
+      "models": [],
+      "endpoint": "http://127.0.0.1:11434",
+      "loopbackOnly": true,
+      "tokenEnforcement": "local_bounds_only",
+      "requiresGoogleFlowLogin": false,
+      "requiresSeparateApiKey": false,
+      "status": "OFFLINE_NOT_PROBED",
+      "reason": "Loopback Ollama-compatible endpoint; offline in P0 mock mode without live runtime probe."
+    },
+    "mcp_handoff": {
+      "id": "mcp_handoff",
+      "ready": true,
+      "configured": true,
+      "models": [
+        "external-agent-handoff"
+      ],
+      "tokenEnforcement": "none",
+      "requiresGoogleFlowLogin": false,
+      "requiresSeparateApiKey": false,
+      "status": "READY_IMPORT_ONLY",
+      "reason": "Brief/schema export and validated proposal import only; Studio performs zero outbound calls."
+    }
+  },
+  "flow_agent_preflight": {
+    "ready": false,
+    "status": "MOCK",
+    "reasonCode": "FLOW_AGENT_UNAVAILABLE",
+    "fallbackAction": "manual_copy_import"
+  }
+}

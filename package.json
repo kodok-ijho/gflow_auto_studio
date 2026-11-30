@@ -27,7 +27,7 @@
     "gate:p3": "node scripts/run-gate.mjs P3 --write-evidence docs/evidence/p3-gate-output.txt",
     "gate:p4": "node scripts/run-gate.mjs P4 --write-evidence docs/evidence/p4-gate-output.txt",
     "gate:p5": "node scripts/run-gate.mjs P5 --write-evidence docs/evidence/p5-gate-output.txt",
-    "gate:p6:readonly": "node scripts/run-gate.mjs P6"
+    "gate:p6:readonly": "node scripts/p6-readonly-preflight.mjs --write-evidence docs/evidence/p6a-readonly-output.txt"
   },
   "engines": {
     "node": ">=22"
