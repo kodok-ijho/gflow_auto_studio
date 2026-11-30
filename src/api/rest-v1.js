@@ -6,6 +6,8 @@ import { createScene, createShot, duplicateShot, getBoard, patchShot, reorderSho
 import { attachCharacterRef, createCharacter, ingestAssetBuffer, resolveWorkspacePath } from "../domain/assets.js";
 import { listTakesForShot, reviewTake, selectTake } from "../domain/takes.js";
 import { prepareFrameChainDraft, validateNativeExtendSource } from "../domain/continuity.js";
+import { assembleContinuityClips, createTimelineVersion, getTimeline } from "../domain/timeline.js";
+import { exportTimeline } from "../media/exporter.js";
 import {
   approveAndEnqueue,
   cancelJob,
@@ -765,6 +767,52 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
         });
         eventBus.publish({ type: "story_proposal.applied", entityId: proposal.project_id, entityVersion: applied.resultingProjectVersion, summary: { proposal_id: proposalId } });
         return send(res, applied.replayed ? 200 : 201, applied, requestId), true;
+      }
+
+      // GET/POST /api/v1/projects/:id/timelines
+      m = pathname.match(/^\/api\/v1\/projects\/([^/]+)\/timelines$/);
+      if (m) {
+        const projectId = decodeURIComponent(m[1]);
+        getProject(db, projectId);
+        if (method === "GET") {
+          const rows = db.prepare("SELECT * FROM timelines WHERE project_id = ? ORDER BY revision DESC").all(projectId);
+          return send(res, 200, { timelines: rows.map((r) => getTimeline(db, r.id)) }, requestId), true;
+        }
+        if (method === "POST") {
+          const payload = parseJsonBody(await readBody(req, 256 * 1024));
+          const clips = payload.take_ids
+            ? assembleContinuityClips(db, { projectId, takeIds: payload.take_ids })
+            : payload.clips;
+          const timeline = createTimelineVersion(db, { projectId, clips, settings: payload.settings ?? {} });
+          return send(res, 201, { timeline }, requestId), true;
+        }
+      }
+
+      // POST /api/v1/timelines/:id/export
+      m = pathname.match(/^\/api\/v1\/timelines\/([^/]+)\/export$/);
+      if (method === "POST" && m) {
+        const timelineId = decodeURIComponent(m[1]);
+        const payload = parseJsonBody(await readBody(req, 128 * 1024));
+        const out = exportTimeline(db, {
+          workspaceRoot,
+          timelineId,
+          preset: payload.preset || "preview_16_9",
+          fit: payload.fit || "contain",
+          fps: payload.fps || 30,
+          captions: payload.captions || [],
+          burnCaptions: Boolean(payload.burn_captions)
+        });
+        eventBus.publish({ type: "export.complete", entityId: out.export.id, entityVersion: 1, summary: { asset_id: out.asset.id } });
+        return send(res, 201, out, requestId), true;
+      }
+
+      // GET /api/v1/exports/:id
+      m = pathname.match(/^\/api\/v1\/exports\/([^/]+)$/);
+      if (method === "GET" && m) {
+        const exportId = decodeURIComponent(m[1]);
+        const row = db.prepare("SELECT * FROM exports WHERE id = ?").get(exportId);
+        if (!row) throw new DomainError("NOT_FOUND", `Export '${exportId}' not found.`, 404);
+        return send(res, 200, { export: row, manifest: JSON.parse(row.manifest_json || "{}") }, requestId), true;
       }
 
       return sendError(res, 404, "NOT_FOUND", `Unknown API route: ${method} ${pathname}`, requestId), true;
