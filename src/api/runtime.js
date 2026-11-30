@@ -81,6 +81,8 @@ export function createStudioRuntime({
 
   const mockAdapter = createMockEngineAdapter({
     workspaceRoot: root,
+    syntheticVideoRealFfmpeg: process.env.STUDIO_MOCK_REAL_VIDEO === "1",
+    syntheticDurationSec: Number(process.env.STUDIO_MOCK_VIDEO_SEC || 8),
     ...mockEngineOptions
   });
   const gflowAdapter = createGflowEngineAdapter({

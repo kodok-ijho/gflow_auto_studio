@@ -12,7 +12,9 @@
     latestBrief: null,
     latestProposal: null,
     pendingRenderPlan: null,
-    pendingFlowAgentRun: null
+    pendingFlowAgentRun: null,
+    derivedFirstFrames: {},
+    lastExportBlobUrl: null
   };
 
   function el(tag, attrs = {}, children = []) {
@@ -81,6 +83,7 @@
     if (viewName === "story" && state.activeProjectId) loadStoryState();
     if (viewName === "characters" && state.activeProjectId) loadCharactersAndAssets();
     if (viewName === "queue") loadQueue();
+    if (viewName === "timeline" && state.activeProjectId) loadTimelineView();
     if (viewName === "credits" && state.activeProjectId) loadLedger();
     if (viewName === "settings") loadSettings();
   }
@@ -439,6 +442,32 @@
     const rev = shot.active_revision || shot.activeRevision;
     const op = rev?.operation === "frame_chain" ? "i2v" : (rev?.operation || "t2v");
     const sourceTakeId = op === "native_extend" ? findPreviousShotTakeId(shot.id) : undefined;
+    const inputs = [];
+    if (op === "i2v") {
+      let frameAssetId = state.derivedFirstFrames[shot.id];
+      if (!frameAssetId) {
+        const prevTake = findPreviousShotTakeId(shot.id);
+        if (prevTake) {
+          try {
+            const chain = await api(`/api/v1/shots/${shot.id}/extract-last-frame`, {
+              method: "POST",
+              body: { source_take_id: prevTake }
+            });
+            frameAssetId = chain.derivedAsset?.id;
+            if (frameAssetId) state.derivedFirstFrames[shot.id] = frameAssetId;
+          } catch {
+            // fallback to any image asset below
+          }
+        }
+      }
+      if (!frameAssetId) {
+        const imgAssets = await api(`/api/v1/projects/${state.activeProjectId}/assets?kind=image`);
+        frameAssetId = imgAssets.assets?.[0]?.id;
+      }
+      if (frameAssetId) {
+        inputs.push({ role: "first_frame", assetId: frameAssetId });
+      }
+    }
     try {
       const prepared = await api("/api/v1/render-plans", {
         method: "POST",
@@ -447,6 +476,8 @@
           shot_revision_id: shot.active_revision_id,
           operation: op,
           ...(sourceTakeId ? { source_take_id: sourceTakeId } : {}),
+          ...(inputs.length > 0 ? { inputs } : {}),
+          target_duration_ms: rev?.params?.duration_ms || 8000,
           prompt: rev?.prompt || shot.title,
           aspect: state.board.project.aspect
         }
@@ -523,6 +554,43 @@
     clearNode(box);
     const p = data.projection;
     box.appendChild(el("p", { className: "tabular", textContent: `Reserved: ${p.reserved} · Confirmed: ${p.charged} · Unknown Hold: ${p.unknownHeld} · Sisa Budget Proyek: ${p.remainingProjectBudget ?? "Tanpa batas"}` }));
+  }
+
+  function collectSelectedVideoTakes() {
+    const takes = [];
+    for (const sc of state.board?.scenes || []) {
+      for (const sh of sc.shots || []) {
+        const chosen = (sh.takes || []).find((t) => t.id === sh.selected_take_id) || (sh.takes || [])[0];
+        if (chosen && chosen.mime && chosen.mime.startsWith("video/")) {
+          takes.push({ shotTitle: sh.title, ...chosen });
+        }
+      }
+    }
+    return takes;
+  }
+
+  async function loadTimelineView() {
+    if (!state.activeProjectId) return;
+    await loadBoard();
+    const chosen = collectSelectedVideoTakes();
+    const summary = document.getElementById("timeline-summary");
+    const durBadge = document.getElementById("timeline-duration-badge");
+    clearNode(summary);
+    const totalMs = chosen.reduce((sum, t) => sum + (t.duration_ms || 0), 0);
+    durBadge.textContent = `Durasi aktual: ${(totalMs / 1000).toFixed(1)} detik (${chosen.length} klip)`;
+    if (chosen.length === 0) {
+      summary.appendChild(el("p", { className: "muted", textContent: "Belum ada take video terpilih. Buka Board → klik 'Siapkan render' pada tiap shot → setujui → klik 'Pilih Take'." }));
+      return;
+    }
+    for (let i = 0; i < chosen.length; i++) {
+      const t = chosen[i];
+      summary.appendChild(
+        el("div", { className: "card" }, [
+          el("strong", { textContent: `${i + 1}. ${t.shotTitle} — Take #${t.take_no} (${t.output_kind})` }),
+          el("div", { className: "muted tabular", textContent: `Durasi terukur: ${((t.duration_ms || 0) / 1000).toFixed(1)}d · ${t.width || "?"}×${t.height || "?"}` })
+        ])
+      );
+    }
   }
 
   async function loadSettings() {
@@ -678,6 +746,63 @@
 
   document.getElementById("btn-prepare-selected").addEventListener("click", openPrepareRenderDialog);
   document.getElementById("btn-insp-prepare").addEventListener("click", openPrepareRenderDialog);
+  document.getElementById("btn-insp-chain").addEventListener("click", async () => {
+    const shot = findSelectedShot();
+    if (!shot) return showError("Pilih satu shot terlebih dahulu.");
+    const prevTake = findPreviousShotTakeId(shot.id);
+    if (!prevTake) return showError("Render & pilih take pada shot sebelumnya terlebih dahulu untuk mengekstrak frame terakhir.");
+    try {
+      const chain = await api(`/api/v1/shots/${shot.id}/extract-last-frame`, {
+        method: "POST",
+        body: { source_take_id: prevTake }
+      });
+      state.derivedFirstFrames[shot.id] = chain.derivedAsset.id;
+      announce(`Frame terakhir diekstrak (${chain.derivedAsset.width}×${chain.derivedAsset.height} PNG). ${chain.audioCaveat}`);
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  document.getElementById("btn-export-mp4").addEventListener("click", async () => {
+    if (!state.activeProjectId) return showError("Pilih proyek terlebih dahulu.");
+    const chosen = collectSelectedVideoTakes();
+    if (chosen.length === 0) return showError("Belum ada take video yang dirender. Render minimal 1 shot di tab Board.");
+    try {
+      announce("Menyusun timeline dan melakukan export MP4 lokal dengan FFmpeg...");
+      const tlRes = await api(`/api/v1/projects/${state.activeProjectId}/timelines`, {
+        method: "POST",
+        body: { take_ids: chosen.map((t) => t.id), settings: { aspect: state.board?.project?.aspect || "16:9" } }
+      });
+      const preset = document.getElementById("export-preset").value;
+      const capText = document.getElementById("export-caption").value.trim();
+      const captions = capText ? [{ startMs: 0, endMs: Math.min(5000, tlRes.timeline.video_duration_ms), text: capText }] : [];
+      const expRes = await api(`/api/v1/timelines/${tlRes.timeline.id}/export`, {
+        method: "POST",
+        body: { preset, fit: "contain", fps: 30, captions }
+      });
+
+      // Fetch playable MP4 using authenticated header into safe local Blob URL (no token in URL!)
+      const videoRes = await fetch(`/api/v1/assets/${expRes.asset.id}/content`, { headers: { "x-flow-token": TOKEN } });
+      const blob = await videoRes.blob();
+      if (state.lastExportBlobUrl) URL.revokeObjectURL(state.lastExportBlobUrl);
+      state.lastExportBlobUrl = URL.createObjectURL(blob);
+
+      const box = document.getElementById("export-result");
+      clearNode(box);
+      box.hidden = false;
+      box.appendChild(el("h3", { className: "sub-title", textContent: `Export MP4 Selesai (${(expRes.probe.durationMs / 1000).toFixed(1)} detik · ${expRes.probe.width}×${expRes.probe.height})` }));
+      box.appendChild(el("video", { controls: "controls", src: state.lastExportBlobUrl, style: "width:100%;max-height:360px;border-radius:8px;background:#000;" }));
+      box.appendChild(
+        el("div", { className: "row-actions", style: "margin-top:10px;" }, [
+          el("a", { className: "btn btn-primary", href: state.lastExportBlobUrl, download: `ai-video-studio-${Math.round(expRes.probe.durationMs / 1000)}s.mp4`, textContent: "Unduh MP4" }),
+          el("span", { className: "muted tabular", textContent: `SHA-256: ${expRes.asset.sha256.slice(0, 16)}... · Manifest: ${expRes.manifestPath}` })
+        ])
+      );
+      announce(`Export MP4 selesai (${(expRes.probe.durationMs / 1000).toFixed(1)} detik, 0 kredit).`);
+    } catch (err) {
+      showError(`Gagal export MP4: ${err.message}`);
+    }
+  });
 
   document.getElementById("chk-approve-explicit").addEventListener("change", (e) => {
     document.getElementById("btn-approve-submit").disabled = !e.target.checked;

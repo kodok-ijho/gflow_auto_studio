@@ -300,9 +300,38 @@
       <!-- VIEW 6: Timeline & Export -->
       <section id="view-timeline" class="view-panel" hidden aria-label="Timeline dan Export Lokal">
         <div class="card">
-          <h2 class="section-title">Timeline &amp; Export FFmpeg Lokal</h2>
-          <p class="muted">Penyusunan klip non-destruktif dan export MP4/SRT lokal tanpa biaya kredit provider.</p>
-          <div id="timeline-summary" class="muted">Pilih take pada Storyboard untuk menyusun timeline.</div>
+          <div class="card-header">
+            <div>
+              <h2 class="section-title">Timeline &amp; Export FFmpeg Lokal</h2>
+              <p class="muted" style="margin:4px 0 0;">Penyusunan klip non-destruktif dan export MP4/SRT lokal tanpa biaya kredit provider.</p>
+            </div>
+            <span id="timeline-duration-badge" class="badge tabular">Durasi: 0.0 detik</span>
+          </div>
+
+          <div id="timeline-summary" class="muted" style="margin-bottom:12px;">Pilih take pada Storyboard untuk menyusun timeline.</div>
+
+          <div class="form-grid" style="margin-bottom:12px;">
+            <div class="field">
+              <label for="export-preset">Preset Export MP4</label>
+              <select id="export-preset">
+                <option value="preview_16_9">Preview Cepat 16:9 (320×180, ringan)</option>
+                <option value="720p_16_9">HD 720p 16:9 (1280×720)</option>
+                <option value="1080p_16_9">Full HD 1080p 16:9 (1920×1080)</option>
+                <option value="preview_9_16">Preview Cepat 9:16 Portrait (180×320)</option>
+                <option value="720p_9_16">HD 720p 9:16 Portrait (720×1280)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="export-caption">Teks Subtitle Pembuka (Opsional, SRT/VTT)</label>
+              <input id="export-caption" type="text" placeholder="Contoh: Mari jaga kebersihan lingkungan." />
+            </div>
+          </div>
+
+          <div class="row-actions">
+            <button id="btn-export-mp4" type="button" class="btn btn-primary">Susun Timeline &amp; Export MP4 (0 kredit)</button>
+          </div>
+
+          <div id="export-result" hidden style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);"></div>
         </div>
       </section>
 
@@ -330,6 +359,7 @@
     <button type="button" data-view="home" aria-current="page">Beranda</button>
     <button type="button" data-view="story">Story AI</button>
     <button type="button" data-view="board">Board</button>
+    <button type="button" data-view="timeline">Export</button>
     <button type="button" data-view="queue">Antrean</button>
   </nav>
 
