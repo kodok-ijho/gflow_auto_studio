@@ -231,9 +231,11 @@ export function getBoard(db, projectId) {
           ? db.prepare("SELECT * FROM shot_refs WHERE revision_id = ? ORDER BY ordinal").all(activeRevision.id)
           : [];
         const takes = db.prepare("SELECT * FROM takes WHERE shot_id = ? ORDER BY take_no").all(shot.id);
+        const enrichedRev = activeRevision ? { ...activeRevision, params: JSON.parse(activeRevision.params_json), refs } : null;
         return {
           ...shot,
-          activeRevision: activeRevision ? { ...activeRevision, params: JSON.parse(activeRevision.params_json), refs } : null,
+          activeRevision: enrichedRev,
+          active_revision: enrichedRev,
           takes
         };
       });

@@ -78,10 +78,26 @@
       else btn.removeAttribute("aria-current");
     });
     if (viewName === "board" && state.activeProjectId) loadBoard();
+    if (viewName === "story" && state.activeProjectId) loadStoryState();
     if (viewName === "characters" && state.activeProjectId) loadCharactersAndAssets();
     if (viewName === "queue") loadQueue();
     if (viewName === "credits" && state.activeProjectId) loadLedger();
     if (viewName === "settings") loadSettings();
+  }
+
+  async function loadStoryState() {
+    if (!state.activeProjectId) return;
+    try {
+      const [briefsRes, propsRes] = await Promise.all([
+        api(`/api/v1/projects/${state.activeProjectId}/story-briefs`),
+        api(`/api/v1/projects/${state.activeProjectId}/story-proposals`)
+      ]);
+      state.latestBrief = briefsRes.briefs?.[0] || null;
+      state.latestProposal = propsRes.proposals?.[0] || null;
+      renderProposalTabs();
+    } catch {
+      // ignore if empty
+    }
   }
 
   async function refreshHealthAndProjects() {
@@ -295,7 +311,7 @@
       const grid = el("div", { className: "shot-grid" });
       for (let i = 0; i < sc.shots.length; i++) {
         const sh = sc.shots[i];
-        const rev = sh.active_revision;
+        const rev = sh.active_revision || sh.activeRevision;
         const op = rev?.operation || "t2v";
         const modeLabel = op === "native_extend" ? "Native Extend" : op === "frame_chain" ? "Frame Chaining" : op.toUpperCase();
         const modeClass = op === "native_extend" ? "badge-mode-extend" : op === "frame_chain" ? "badge-mode-chain" : "";
@@ -354,13 +370,16 @@
   }
 
   function selectShot(shot) {
+    const rev = shot.active_revision || shot.activeRevision;
     state.selectedShotId = shot.id;
     document.getElementById("inspector-empty").hidden = true;
-    document.getElementById("form-shot-inspector").hidden = false;
+    const form = document.getElementById("form-shot-inspector");
+    form.hidden = false;
     document.getElementById("insp-title").value = shot.title || "";
-    document.getElementById("insp-mode").value = shot.active_revision?.operation || "t2v";
-    document.getElementById("insp-prompt").value = shot.active_revision?.prompt || "";
+    document.getElementById("insp-mode").value = rev?.operation || "t2v";
+    document.getElementById("insp-prompt").value = rev?.prompt || "";
     renderBoard();
+    form.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
   }
 
   function findSelectedShot() {
@@ -374,15 +393,16 @@
 
   async function openPrepareRenderDialog() {
     const shot = findSelectedShot();
-    if (!shot) return showError("Pilih satu shot terlebih dahulu.");
+    if (!shot) return showError("Pilih satu shot terlebih dahulu (klik tombol 'Inspeksi' pada kartu shot).");
+    const rev = shot.active_revision || shot.activeRevision;
     try {
       const prepared = await api("/api/v1/render-plans", {
         method: "POST",
         body: {
           project_id: state.activeProjectId,
           shot_revision_id: shot.active_revision_id,
-          operation: shot.active_revision?.operation === "frame_chain" ? "i2v" : (shot.active_revision?.operation || "t2v"),
-          prompt: shot.active_revision?.prompt || shot.title,
+          operation: rev?.operation === "frame_chain" ? "i2v" : (rev?.operation || "t2v"),
+          prompt: rev?.prompt || shot.title,
           aspect: state.board.project.aspect
         }
       });
@@ -647,6 +667,118 @@
   document.getElementById("btn-refresh-queue").addEventListener("click", loadQueue);
   document.getElementById("btn-fa-cancel").addEventListener("click", () => {
     document.getElementById("dialog-flow-agent-consent").close();
+  });
+
+  document.getElementById("form-shot-inspector").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const shot = findSelectedShot();
+    if (!shot) return;
+    try {
+      await api(`/api/v1/shots/${shot.id}`, {
+        method: "PATCH",
+        body: {
+          expected_version: shot.version,
+          title: document.getElementById("insp-title").value.trim(),
+          operation: document.getElementById("insp-mode").value,
+          prompt: document.getElementById("insp-prompt").value.trim()
+        }
+      });
+      await loadBoard();
+      announce("Revisi shot baru tersimpan.");
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  document.getElementById("btn-add-scene").addEventListener("click", async () => {
+    if (!state.activeProjectId) return showError("Pilih atau buat proyek terlebih dahulu.");
+    try {
+      const n = (state.board?.scenes?.length || 0) + 1;
+      await api(`/api/v1/projects/${state.activeProjectId}/scenes`, { method: "POST", body: { title: `Adegan ${n}` } });
+      await loadBoard();
+      announce(`Adegan ${n} ditambahkan.`);
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  document.getElementById("btn-add-shot").addEventListener("click", async () => {
+    if (!state.activeProjectId) return showError("Pilih atau buat proyek terlebih dahulu.");
+    try {
+      let sceneId = state.board?.scenes?.[state.board.scenes.length - 1]?.id;
+      if (!sceneId) {
+        const sc = await api(`/api/v1/projects/${state.activeProjectId}/scenes`, { method: "POST", body: { title: "Adegan 1" } });
+        sceneId = sc.scene.id;
+      }
+      await api(`/api/v1/scenes/${sceneId}/shots`, {
+        method: "POST",
+        body: { title: "Shot Baru", operation: "t2v", prompt: "Deskripsikan adegan dan gerakan kamera..." }
+      });
+      await loadBoard();
+      announce("Shot baru ditambahkan.");
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  document.getElementById("btn-refine-section").addEventListener("click", async () => {
+    if (!state.activeProjectId || !state.latestBrief || !state.latestProposal) return;
+    try {
+      const locked = [...document.querySelectorAll("[data-lock-field]:checked")].map((i) => i.dataset.lockField);
+      const tabToSection = { cerita: "story", karakter: "characters", set: "environments", storyboard: "storyboard", prompts: "production" };
+      const section = tabToSection[state.activeStoryTab] || "storyboard";
+      const instructions = document.getElementById("refine-instruction").value.trim() || "perjelas detail visual";
+      const res = await api(`/api/v1/projects/${state.activeProjectId}/creative-runs/prepare`, {
+        method: "POST",
+        body: {
+          brief_id: state.latestBrief.id,
+          prior_proposal_id: state.latestProposal.id,
+          section,
+          locked_fields: locked,
+          instructions,
+          provider: "mock",
+          execute_now: true
+        }
+      });
+      if (res.proposal) {
+        state.latestProposal = res.proposal;
+        renderProposalTabs();
+        announce(`Revisi #${res.proposal.revision} selesai (bagian ${section}; field terkunci dipertahankan).`);
+      }
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  document.getElementById("btn-copy-flow-prompt").addEventListener("click", async () => {
+    const promptText = `Text-only planning prompt (DO NOT generate media): ${document.getElementById("brief-prompt").value.trim()}`;
+    try {
+      await navigator.clipboard.writeText(promptText);
+      announce("Prompt teks untuk Flow disalin ke clipboard (tanpa panggilan jaringan).");
+    } catch {
+      document.getElementById("manual-import-panel").hidden = false;
+      announce("Clipboard dibatasi browser; gunakan panel Tempel / Impor JSON di bawah.");
+    }
+  });
+
+  document.getElementById("form-create-char").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.activeProjectId) return showError("Pilih proyek terlebih dahulu.");
+    try {
+      await api(`/api/v1/projects/${state.activeProjectId}/characters`, {
+        method: "POST",
+        body: {
+          name: document.getElementById("char-name").value.trim(),
+          description: document.getElementById("char-desc").value.trim()
+        }
+      });
+      document.getElementById("char-name").value = "";
+      document.getElementById("char-desc").value = "";
+      await loadCharactersAndAssets();
+      announce("Karakter disimpan.");
+    } catch (err) {
+      showError(err.message);
+    }
   });
 
   refreshHealthAndProjects();
