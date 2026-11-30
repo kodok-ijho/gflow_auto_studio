@@ -101,6 +101,12 @@ Spec status: SPECIFIED
 Implementation status: IMPLEMENTED
 Mock evidence: npm run gate:p2 (PASS; CreativeController, mock/cloud-stub/mcp-handoff adapters, Flow Agent fail-closed bridge refusing zero-credit & paid media approvals, shared lease & durable account block)
 Live evidence: NOT_LIVETESTED (STUDIO_ENABLE_FLOW_AGENT=false until G6A + G6B)
+
+Task: T09/T10/T11/T21/T28 (FR-01..FR-03, FR-05..FR-07, FR-09..FR-11, FR-18, FR-19, FR-21..FR-24, NFR-03, NFR-07 | QA-01..QA-03, QA-05..QA-08, QA-11, QA-12, QA-15, QA-17, QA-22, QA-25, QA-26, QA-31, QA-32, QA-34, QA-35, QA-37, QA-39..QA-41 | UC-P3-01..UC-P3-11)
+Spec status: SPECIFIED
+Implementation status: IMPLEMENTED
+Mock evidence: npm run gate:p3 (PASS; StudioRuntime + guarded /api/v1 REST endpoints + UI one-time approval/consent nonces + take review/stale indicator + Native Extend binding guard + FFmpeg Frame Chaining + responsive/a11y XSS-safe Studio UI + 5-tab AI Story Studio + Flow Agent safe UI & Manual/Hybrid JSON fallback; 100-shot board <2s)
+Live evidence: NOT_LIVETESTED
 ```
 
 ## Status/evidence template for implementers
