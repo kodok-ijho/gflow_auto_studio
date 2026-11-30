@@ -83,6 +83,24 @@ Spec status: SPECIFIED
 Implementation status: IMPLEMENTED
 Mock evidence: npm run gate:p1 (PASS; v1->v2->v3 additive persistence, immutable briefs/proposals, atomic idempotent apply, flow_agent_runs durable block across restart)
 Live evidence: NOT_LIVETESTED
+
+Task: T05/T07/T08 (FR-04, FR-05, FR-06, FR-17, NFR-02, NFR-05, NFR-10 | QA-04, QA-05, QA-06, QA-27, QA-30 | UC-P2-01, UC-P2-07)
+Spec status: SPECIFIED
+Implementation status: IMPLEMENTED
+Mock evidence: npm run gate:p2 (PASS; EngineRouter, MockEngineAdapter, GflowEngineAdapter shell:false argv safety & version/JSON drift rejection, LegacyFlowAdapter disabled by default)
+Live evidence: NOT_LIVETESTED
+
+Task: T06 (FR-09, FR-10, FR-16, NFR-01, NFR-02, NFR-05, NFR-09 | QA-10..QA-16, QA-22 | UC-P2-02..UC-P2-06, UC-P2-08)
+Spec status: SPECIFIED
+Implementation status: IMPLEMENTED
+Mock evidence: npm run gate:p2 (PASS; global account_leases, ProductionController single-submit/approval/idempotency/integer ledger, crash->UNKNOWN hold, cancel vs abandon, download recovery)
+Live evidence: NOT_LIVETESTED
+
+Task: T20/T27 (FR-19, FR-20, FR-21, FR-23, FR-25, NFR-02, NFR-05 | QA-31..QA-34, QA-37..QA-41 | UC-P2-09..UC-P2-13)
+Spec status: SPECIFIED
+Implementation status: IMPLEMENTED
+Mock evidence: npm run gate:p2 (PASS; CreativeController, mock/cloud-stub/mcp-handoff adapters, Flow Agent fail-closed bridge refusing zero-credit & paid media approvals, shared lease & durable account block)
+Live evidence: NOT_LIVETESTED (STUDIO_ENABLE_FLOW_AGENT=false until G6A + G6B)
 ```
 
 ## Status/evidence template for implementers

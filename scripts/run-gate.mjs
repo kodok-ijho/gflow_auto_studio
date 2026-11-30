@@ -119,7 +119,7 @@ function hasPassedPriorReport(priorReportsDir, gateId) {
   return /^-\s*Status:\s*`?PASS`?\b/m.test(content);
 }
 
-function runCommandList(commands) {
+function runCommandList(commands, memo = null) {
   const started = Date.now();
   const outputs = [];
   const offlineEnv = {
@@ -132,6 +132,13 @@ function runCommandList(commands) {
   };
 
   for (const cmd of commands) {
+    const cacheKey = `${cmd.bin}\0${cmd.argv.join("\0")}`;
+    if (memo && memo.has(cacheKey)) {
+      const cached = memo.get(cacheKey);
+      if (cached.status !== "PASS") return cached;
+      outputs.push(cached.output);
+      continue;
+    }
     try {
       const out = execFileSync(cmd.bin, cmd.argv, {
         cwd: REPO_ROOT,
@@ -142,17 +149,23 @@ function runCommandList(commands) {
         stdio: ["ignore", "pipe", "pipe"]
       });
       if (/skipped\s+[1-9]\d*/i.test(out)) {
-        return { status: "SKIP", durationMs: Date.now() - started, summary: "Test runner reported skipped test(s)", output: out };
+        const res = { status: "SKIP", durationMs: Date.now() - started, summary: "Test runner reported skipped test(s)", output: out };
+        if (memo) memo.set(cacheKey, res);
+        return res;
       }
-      outputs.push(`$ ${cmd.argv.join(" ")}\n${out.trim()}`);
+      const chunk = `$ ${cmd.argv.join(" ")}\n${out.trim()}`;
+      if (memo) memo.set(cacheKey, { status: "PASS", output: chunk });
+      outputs.push(chunk);
     } catch (err) {
       const out = `${err.stdout || ""}\n${err.stderr || ""}`.trim();
-      return {
+      const res = {
         status: "FAIL",
         durationMs: Date.now() - started,
         summary: `Command failed (exit ${err.status ?? 1}): ${cmd.argv.join(" ")}`,
         output: out
       };
+      if (memo) memo.set(cacheKey, res);
+      return res;
     }
   }
   return { status: "PASS", durationMs: Date.now() - started, summary: `${commands.length} check(s) passed`, output: outputs.join("\n\n") };
@@ -163,7 +176,8 @@ export async function evaluateGatePhase({
   manifestPath = DEFAULT_MANIFEST,
   priorReportsDir = DEFAULT_REPORTS_DIR,
   ucRunners = null,
-  _skipPriorRecursion = false
+  _skipPriorRecursion = false,
+  _memo = new Map()
 }) {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const phaseDef = manifest.phases?.[phase];
@@ -189,7 +203,7 @@ export async function evaluateGatePhase({
     const idx = phaseOrder.indexOf(phase);
     for (let i = 0; i < idx; i++) {
       const priorPhase = phaseOrder[i];
-      const priorRes = await evaluateGatePhase({ phase: priorPhase, manifestPath, priorReportsDir, _skipPriorRecursion: true });
+      const priorRes = await evaluateGatePhase({ phase: priorPhase, manifestPath, priorReportsDir, _skipPriorRecursion: true, _memo });
       priorRegressions.push({ phase: priorPhase, gate: priorRes.gate, status: priorRes.status });
       if (priorRes.status !== "PASS") {
         return {
@@ -224,7 +238,7 @@ export async function evaluateGatePhase({
         results.push({ ucId, status: "NOT_RUN", durationMs: 0, summary: "No automated checks mapped yet" });
         continue;
       }
-      const res = runCommandList(cmds);
+      const res = runCommandList(cmds, _memo);
       results.push({ ucId, ...res });
     }
   }
