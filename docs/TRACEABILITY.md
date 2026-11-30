@@ -42,7 +42,7 @@ Traceability links PRD to ROADMAP task and TESTING-QA acceptance. IDs stable; ex
 | NFR-11 | AGENTS; TESTING-QA | T01/T02/T15 | QA-29 |
 
 ## Phase validation
-Use case per phase menghubungkan QA IDs dengan phase gate; lihat [PHASE-EXIT-TESTS.md](PHASE-EXIT-TESTS.md) dan ../contracts/phase-gates.json. Status Phase P0 (`T01`, `T02`, `T18`, `T25` -> Gate `G0`: `UC-P0-01`..`UC-P0-07`) diimplementasikan pada mode mock/offline; seluruh Phase P1–P6 tetap `NOT_RUN` dan seluruh kapabilitas live provider tetap `NOT_LIVETESTED`.
+Use case per phase menghubungkan QA IDs dengan phase gate; lihat [PHASE-EXIT-TESTS.md](PHASE-EXIT-TESTS.md) dan ../contracts/phase-gates.json. Seluruh Phase **P0–P5 (`G0`–`G5`: 53/53 mock UCs)** telah diimplementasikan dan lulus pada mode mock/offline (`docs/phase-reports/P0.md` s.d. `P5.md`, `docs/TEST-REPORT.md`); Phase **P6 (`G6A`/`G6B`)** tetap `NOT_RUN` dan seluruh kapabilitas live provider tetap `NOT_LIVETESTED`.
 
 ## Phase P0 Implementation & Evidence Records
 
@@ -113,6 +113,12 @@ Spec status: SPECIFIED
 Implementation status: IMPLEMENTED
 Mock evidence: npm run gate:p4 (PASS; non-destructive timeline continuity 8+7+7=22s & combined dedup, trim validation, local FFmpeg H.264/AAC 16:9 & 9:16 exporter, audio mix + SRT/VTT + graceful optional Kokoro/Whisper disable, disk-full/cancel staging cleanup, guarded V2V edit/upscale, full Story Studio & Flow Agent export manifest provenance)
 Live evidence: NOT_LIVETESTED
+
+Task: T14/T15/T23/T30 (FR-15, FR-16, FR-17, FR-18, FR-19, FR-22, FR-23, FR-24, FR-25, NFR-03, NFR-04, NFR-06, NFR-07, NFR-09, NFR-11 | QA-21..QA-24, QA-27, QA-29..QA-42 | UC-P5-01..UC-P5-08)
+Spec status: SPECIFIED
+Implementation status: IMPLEMENTED
+Mock evidence: npm run gate:p5 (PASS; 53/53 mock UCs across G0-G5; guarded studio_* MCP server with 16 tools + 2 resources & zero approve/spend/raw Flow Agent tools, REST/MCP parity + SSE reconnect + Idempotency-Key, full mock brief-to-MP4 E2E + unified Flow Agent offline & adversarial suite, security adversarial suite, crash/backup/drift recovery, npm run doctor, docs/TEST-REPORT.md)
+Live evidence: NOT_LIVETESTED (Phase P6 G6A/G6B NOT_RUN — awaiting manual operator login and separate per-feature consent)
 ```
 
 ## Status/evidence template for implementers
