@@ -10,7 +10,10 @@ import { Studio, shapes } from "./core.js";
 import { loadStudioConfig } from "./infrastructure/config.js";
 import { UPSTREAM_ROUTE_INVENTORY, evaluateUpstreamRouteAccess } from "./infrastructure/route-guard.js";
 import { assertNoForbiddenMcpTools } from "./creative/flow-agent/policy.js";
+import { createStudioMcpServer, STUDIO_MCP_TOOL_NAMES } from "./api/mcp-studio.js";
 import { ownerGone, remoteStudio, startServer } from "./server.js";
+
+export { createStudioMcpServer, STUDIO_MCP_TOOL_NAMES };
 
 // Complete upstream MCP tool inventory: name -> [operation, description].
 export const UPSTREAM_MCP_TOOLS = Object.freeze({
