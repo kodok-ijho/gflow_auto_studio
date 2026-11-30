@@ -293,6 +293,12 @@
     if (!state.activeProjectId) return;
     try {
       state.board = await api(`/api/v1/projects/${state.activeProjectId}/board`);
+      if (!findSelectedShot()) {
+        const firstShot = state.board?.scenes?.[0]?.shots?.[0] || null;
+        if (firstShot) {
+          selectShot(firstShot, { scroll: false, skipRender: true });
+        }
+      }
       renderBoard();
     } catch (err) {
       showError(`Gagal memuat storyboard: ${err.message}`);
@@ -326,8 +332,32 @@
             el("span", { className: `badge ${modeClass}`, textContent: modeLabel })
           ]),
           el("p", { className: "muted", style: "margin:0;", textContent: (rev?.prompt || "").slice(0, 120) || "Belum ada prompt" }),
+          ...(sh.takes && sh.takes.length > 0
+            ? [
+                el("div", { className: "row-actions" }, sh.takes.map((t) =>
+                  el("button", {
+                    type: "button",
+                    className: `btn ${t.is_selected ? "btn-primary" : ""}`,
+                    textContent: t.is_selected ? `Take #${t.take_no} (Terpilih)` : `Pilih Take #${t.take_no}`,
+                    onClick: async () => {
+                      try {
+                        await api(`/api/v1/takes/${t.id}/select`, {
+                          method: "POST",
+                          body: { expected_shot_version: sh.version }
+                        });
+                        await loadBoard();
+                        announce(`Take #${t.take_no} dipilih untuk ${sh.title}.`);
+                      } catch (err) {
+                        showError(err.message);
+                      }
+                    }
+                  })
+                ))
+              ]
+            : []),
           el("div", { className: "row-actions" }, [
-            el("button", { type: "button", className: "btn", textContent: "Inspeksi", onClick: () => selectShot(sh) }),
+            el("button", { type: "button", className: "btn btn-primary", textContent: "Siapkan render", onClick: () => { selectShot(sh, { scroll: false }); openPrepareRenderDialog(sh); } }),
+            el("button", { type: "button", className: "btn", textContent: "Inspeksi", onClick: () => selectShot(sh, { scroll: true }) }),
             el("button", {
               type: "button",
               className: "btn",
@@ -369,7 +399,7 @@
     announce("Urutan shot diperbarui.");
   }
 
-  function selectShot(shot) {
+  function selectShot(shot, { scroll = false, skipRender = false } = {}) {
     const rev = shot.active_revision || shot.activeRevision;
     state.selectedShotId = shot.id;
     document.getElementById("inspector-empty").hidden = true;
@@ -378,8 +408,8 @@
     document.getElementById("insp-title").value = shot.title || "";
     document.getElementById("insp-mode").value = rev?.operation || "t2v";
     document.getElementById("insp-prompt").value = rev?.prompt || "";
-    renderBoard();
-    form.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    if (!skipRender) renderBoard();
+    if (scroll) form.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
   }
 
   function findSelectedShot() {
@@ -391,17 +421,32 @@
     return null;
   }
 
-  async function openPrepareRenderDialog() {
-    const shot = findSelectedShot();
-    if (!shot) return showError("Pilih satu shot terlebih dahulu (klik tombol 'Inspeksi' pada kartu shot).");
+  function findPreviousShotTakeId(targetShotId) {
+    let prevTakeId = null;
+    for (const sc of state.board?.scenes || []) {
+      for (const s of sc.shots || []) {
+        if (s.id === targetShotId) return prevTakeId;
+        prevTakeId = s.selected_take_id || s.takes?.[0]?.id || prevTakeId;
+      }
+    }
+    return null;
+  }
+
+  async function openPrepareRenderDialog(explicitShot = null) {
+    const shot = (explicitShot && explicitShot.id ? explicitShot : null) || findSelectedShot() || state.board?.scenes?.[0]?.shots?.[0];
+    if (!shot) return showError("Belum ada shot di storyboard. Tambahkan shot terlebih dahulu.");
+    if (state.selectedShotId !== shot.id) selectShot(shot, { scroll: false });
     const rev = shot.active_revision || shot.activeRevision;
+    const op = rev?.operation === "frame_chain" ? "i2v" : (rev?.operation || "t2v");
+    const sourceTakeId = op === "native_extend" ? findPreviousShotTakeId(shot.id) : undefined;
     try {
       const prepared = await api("/api/v1/render-plans", {
         method: "POST",
         body: {
           project_id: state.activeProjectId,
           shot_revision_id: shot.active_revision_id,
-          operation: rev?.operation === "frame_chain" ? "i2v" : (rev?.operation || "t2v"),
+          operation: op,
+          ...(sourceTakeId ? { source_take_id: sourceTakeId } : {}),
           prompt: rev?.prompt || shot.title,
           aspect: state.board.project.aspect
         }
