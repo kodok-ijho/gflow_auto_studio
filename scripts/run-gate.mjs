@@ -36,7 +36,29 @@ export const DEFAULT_GATE_UC_MAP = Object.freeze({
       { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/contract/flow-agent-guard-contract.test.js"] }
     ]
   },
-  P1: {},
+  P1: {
+    "UC-P1-01": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p1-projects-boards.test.js"] }
+    ],
+    "UC-P1-02": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p1-projects-boards.test.js"] }
+    ],
+    "UC-P1-03": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p1-assets-characters.test.js"] }
+    ],
+    "UC-P1-04": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p1-legacy-import.test.js"] }
+    ],
+    "UC-P1-05": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p1-backup-restore.test.js"] }
+    ],
+    "UC-P1-06": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p1-creative-persistence.test.js"] }
+    ],
+    "UC-P1-07": [
+      { bin: process.execPath, argv: [...NODE_TEST_FLAGS, "tests/integration/p1-flow-agent-persistence.test.js"] }
+    ]
+  },
   P2: {},
   P3: {},
   P4: {},
@@ -100,7 +122,8 @@ export async function evaluateGatePhase({
   phase,
   manifestPath = DEFAULT_MANIFEST,
   priorReportsDir = DEFAULT_REPORTS_DIR,
-  ucRunners = null
+  ucRunners = null,
+  _skipPriorRecursion = false
 }) {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const phaseDef = manifest.phases?.[phase];
@@ -117,6 +140,29 @@ export async function evaluateGatePhase({
         reason: `Prerequisite gate ${reqGate} has no PASS report in ${priorReportsDir}.`,
         results: []
       };
+    }
+  }
+
+  const priorRegressions = [];
+  if (phaseDef.regress_prior_gates && !ucRunners && !_skipPriorRecursion) {
+    const phaseOrder = ["P0", "P1", "P2", "P3", "P4", "P5"];
+    const idx = phaseOrder.indexOf(phase);
+    for (let i = 0; i < idx; i++) {
+      const priorPhase = phaseOrder[i];
+      const priorRes = await evaluateGatePhase({ phase: priorPhase, manifestPath, priorReportsDir, _skipPriorRecursion: true });
+      priorRegressions.push({ phase: priorPhase, gate: priorRes.gate, status: priorRes.status });
+      if (priorRes.status !== "PASS") {
+        return {
+          phase,
+          gate: phaseDef.gate,
+          mode: phaseDef.mode,
+          status: "FAIL",
+          reason: `Prior gate regression ${priorRes.gate} (${priorPhase}) failed with status ${priorRes.status}.`,
+          priorRegressions,
+          paidInvocations: 0,
+          results: []
+        };
+      }
     }
   }
 
