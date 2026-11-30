@@ -44,8 +44,11 @@ export async function validateNativeExtendSource(
   }
 
   const assetMeta = JSON.parse(take.asset_metadata_json || "{}");
-  const sourceBindingId = take.job_binding_id || assetMeta.bindingId || null;
-  const providerMediaId = assetMeta.providerMediaId || null;
+  const paRow = db
+    .prepare("SELECT external_id FROM provider_assets WHERE provider_project_id = ? AND asset_id = ?")
+    .get(bindingId, take.asset_id);
+  const sourceBindingId = take.job_binding_id || assetMeta.bindingId || (paRow ? bindingId : null);
+  const providerMediaId = paRow?.external_id || assetMeta.providerMediaId || assetMeta.externalMediaId || null;
 
   if (!sourceBindingId || sourceBindingId !== bindingId) {
     return {

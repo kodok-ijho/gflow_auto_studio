@@ -40,6 +40,8 @@
   function announce(msg) {
     const live = document.getElementById("live-status");
     if (live) live.textContent = msg;
+    const alertBox = document.getElementById("alert-status");
+    if (alertBox) alertBox.hidden = true;
   }
 
   function showError(msg) {
