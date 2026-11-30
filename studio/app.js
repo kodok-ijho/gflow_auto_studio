@@ -13,6 +13,7 @@
     latestProposal: null,
     pendingRenderPlan: null,
     pendingFlowAgentRun: null,
+    pendingCreativeRun: null,
     derivedFirstFrames: {},
     lastExportBlobUrl: null
   };
@@ -366,6 +367,43 @@
             el("button", {
               type: "button",
               className: "btn",
+              textContent: "Duplikat",
+              onClick: async () => {
+                try {
+                  await api(`/api/v1/shots/${sh.id}/duplicate`, { method: "POST", body: {} });
+                  await loadBoard();
+                  announce(`Shot '${sh.title}' diduplikasi.`);
+                } catch (err) {
+                  showError(err.message);
+                }
+              }
+            }),
+            ...(sh.takes && sh.takes.length > 0
+              ? [
+                  el("button", {
+                    type: "button",
+                    className: "btn",
+                    textContent: "Putar Take",
+                    onClick: async () => {
+                      try {
+                        const t = sh.takes.find((x) => x.id === sh.selected_take_id) || sh.takes[0];
+                        const r = await fetch(`/api/v1/assets/${t.asset_id}/content`, { headers: { "x-flow-token": TOKEN } });
+                        const blobUrl = URL.createObjectURL(await r.blob());
+                        const prevBox = card.querySelector(".shot-preview");
+                        if (prevBox) {
+                          clearNode(prevBox);
+                          prevBox.appendChild(el("video", { controls: "controls", src: blobUrl }));
+                        }
+                      } catch (err) {
+                        showError(`Gagal memuat preview take: ${err.message}`);
+                      }
+                    }
+                  })
+                ]
+              : []),
+            el("button", {
+              type: "button",
+              className: "btn",
               "aria-label": `Pindahkan ${sh.title} ke atas`,
               disabled: i === 0 ? "disabled" : null,
               textContent: "Naik",
@@ -613,6 +651,34 @@
         el("span", { className: "badge", style: "margin-left:8px;", textContent: cp.isLocal ? "Lokal" : "Perlu Persetujuan Eksplisit" })
       ]));
     }
+    await loadRecentLogs();
+  }
+
+  async function loadRecentLogs() {
+    try {
+      const data = await api("/api/v1/logs/recent?limit=40");
+      const pathEl = document.getElementById("log-file-path");
+      if (pathEl && data.log_path) pathEl.textContent = `Lokasi log teredaksi: ${data.log_path}`;
+      const box = document.getElementById("live-logs-box");
+      clearNode(box);
+      if (!data.entries || data.entries.length === 0) {
+        box.appendChild(el("p", { className: "muted", textContent: "Belum ada entri log." }));
+        return;
+      }
+      for (const entry of [...data.entries].reverse()) {
+        box.appendChild(
+          el("div", { className: "card" }, [
+            el("div", { className: "row-actions", style: "justify-content:space-between;" }, [
+              el("strong", { textContent: `${entry.event} (${entry.level || "info"})` }),
+              el("span", { className: "muted tabular", textContent: entry.timestamp_utc || "" })
+            ]),
+            el("div", { className: "muted", textContent: `${entry.error_code ? `[${entry.error_code}] ` : ""}${entry.summary || ""}` })
+          ])
+        );
+      }
+    } catch (err) {
+      showError(`Gagal memuat log: ${err.message}`);
+    }
   }
 
   // Event Wiring
@@ -702,12 +768,22 @@
       const provider = document.getElementById("creative-provider").value;
       const runRes = await api(`/api/v1/projects/${state.activeProjectId}/creative-runs/prepare`, {
         method: "POST",
-        body: { brief_id: briefRes.brief.id, provider, execute_now: provider === "mock" }
+        body: { brief_id: briefRes.brief.id, provider, execute_now: provider === "mock" || provider === "local" }
       });
       if (runRes.proposal) {
         state.latestProposal = runRes.proposal;
         renderProposalTabs();
-        announce("Proposal AI siap ditinjau (0 kredit terpakai).");
+        announce(`Proposal AI (${provider}) siap ditinjau (0 kredit Flow terpakai).`);
+      } else if (runRes.requiresConsent && runRes.run) {
+        state.pendingCreativeRun = runRes.run;
+        const body = document.getElementById("dlg-cr-body");
+        clearNode(body);
+        body.appendChild(el("p", { textContent: `Provider: ${runRes.run.provider} · Model: ${runRes.run.model}` }));
+        body.appendChild(el("p", { className: "tabular", textContent: `Batas token: input maks ${runRes.run.max_input_tokens}, output maks ${runRes.run.max_output_tokens}` }));
+        const chk = document.getElementById("chk-cr-explicit");
+        chk.checked = false;
+        document.getElementById("btn-cr-submit").disabled = true;
+        document.getElementById("dialog-creative-consent").showModal();
       }
     } catch (err) {
       showError(err.message);
@@ -950,6 +1026,68 @@
       announce("Karakter disimpan.");
     } catch (err) {
       showError(err.message);
+    }
+  });
+
+  document.getElementById("btn-open-settings").addEventListener("click", () => switchView("settings"));
+  document.getElementById("btn-refresh-logs").addEventListener("click", loadRecentLogs);
+  document.getElementById("btn-workspace-backup").addEventListener("click", async () => {
+    try {
+      const bak = await api("/api/v1/workspace/backup", { method: "POST", body: {} });
+      announce(`Backup selesai: ${bak.backup_id} (${bak.asset_count} aset; profil/rahasia dikecualikan).`);
+      await loadRecentLogs();
+    } catch (err) {
+      showError(`Gagal backup workspace: ${err.message}`);
+    }
+  });
+
+  document.getElementById("upload-asset-file").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!state.activeProjectId) return showError("Pilih atau buat proyek terlebih dahulu.");
+    try {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      const base64 = btoa(bin);
+      await api(`/api/v1/projects/${state.activeProjectId}/assets`, {
+        method: "POST",
+        body: { filename: file.name, mime: file.type, content_base64: base64 }
+      });
+      e.target.value = "";
+      await loadCharactersAndAssets();
+      announce(`File '${file.name}' berhasil diunggah dan diverifikasi.`);
+    } catch (err) {
+      showError(`Gagal mengunggah media: ${err.message}`);
+    }
+  });
+
+  document.getElementById("chk-cr-explicit").addEventListener("change", (e) => {
+    document.getElementById("btn-cr-submit").disabled = !e.target.checked;
+  });
+  document.getElementById("btn-cr-cancel").addEventListener("click", () => {
+    document.getElementById("dialog-creative-consent").close();
+  });
+  document.getElementById("btn-cr-submit").addEventListener("click", async () => {
+    try {
+      const run = state.pendingCreativeRun;
+      const nonceRes = await api("/api/v1/ui-nonces", { method: "POST", body: { purpose: "creative_consent", entity_id: run.id } });
+      const res = await api(`/api/v1/creative-runs/${run.id}/confirm`, {
+        method: "POST",
+        body: { request_hash: run.request_hash, confirm: true, consent_nonce: nonceRes.nonce }
+      });
+      document.getElementById("dialog-creative-consent").close();
+      if (res.proposal) {
+        state.latestProposal = res.proposal;
+        renderProposalTabs();
+        announce(`Proposal dari ${run.provider} selesai divalidasi (${res.proposal.status}).`);
+      } else {
+        showError(`Provider ${run.provider} berakhir pada status ${res.run?.state || "FAILED"}. Cek Log Diagnostik di Pengaturan.`);
+      }
+    } catch (err) {
+      document.getElementById("dialog-creative-consent").close();
+      showError(`Gagal menjalankan provider: ${err.message}`);
     }
   });
 

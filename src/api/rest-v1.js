@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { createReadStream, existsSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { DomainError, nowIso } from "../domain/errors.js";
+import { createWorkspaceBackup } from "../infrastructure/backup.js";
 import { archiveProject, createProject, getProject, listProjects, restoreProject, updateProject } from "../domain/projects.js";
 import { createScene, createShot, duplicateShot, getBoard, patchShot, reorderShots } from "../domain/boards.js";
 import { attachCharacterRef, createCharacter, ingestAssetBuffer, resolveWorkspacePath } from "../domain/assets.js";
@@ -815,11 +817,48 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
         return send(res, 200, { export: row, manifest: JSON.parse(row.manifest_json || "{}") }, requestId), true;
       }
 
+      // GET /api/v1/logs/recent (Redacted diagnostic log viewer)
+      if (method === "GET" && pathname === "/api/v1/logs/recent") {
+        const limit = Number(url.searchParams.get("limit") || 50);
+        const entries = runtime.logger ? runtime.logger.readRecent(limit) : [];
+        return send(res, 200, { log_path: runtime.logger?.logPath || null, entries }, requestId), true;
+      }
+
+      // POST /api/v1/workspace/backup (Consistent VACUUM INTO backup excluding profiles/secrets)
+      if (method === "POST" && pathname === "/api/v1/workspace/backup") {
+        const bak = createWorkspaceBackup({
+          workspaceRoot,
+          targetDir: join(workspaceRoot, "backups")
+        });
+        runtime.logger?.info("workspace.backup.created", {
+          phase: "runtime",
+          summary: `Backup ${bak.backupId} created (${bak.manifest.assets.length} assets, profiles/secrets excluded)`
+        });
+        return send(res, 201, {
+          backup_id: bak.backupId,
+          backup_path: bak.backupPath,
+          asset_count: bak.manifest.assets.length,
+          excluded: bak.manifest.excluded
+        }, requestId), true;
+      }
+
       return sendError(res, 404, "NOT_FOUND", `Unknown API route: ${method} ${pathname}`, requestId), true;
     } catch (err) {
       if (err instanceof DomainError) {
+        runtime.logger?.warn("rest.domain_error", {
+          phase: "runtime",
+          operation: `${method} ${pathname}`,
+          errorCode: err.code,
+          summary: err.message
+        });
         return sendError(res, err.status || 400, err.code, err.message, requestId, err.details), true;
       }
+      runtime.logger?.error("rest.internal_error", {
+        phase: "runtime",
+        operation: `${method} ${pathname}`,
+        errorCode: "INTERNAL_ERROR",
+        summary: err instanceof Error ? err.message : String(err)
+      });
       return sendError(res, 500, "INTERNAL_ERROR", err instanceof Error ? err.message : String(err), requestId), true;
     }
   };

@@ -23,6 +23,7 @@
       <span id="account-badge" class="badge" aria-label="Status akun">Akun: Mock Demo Local</span>
       <span id="credits-badge" class="badge tabular" aria-label="Snapshot kredit">Kredit: 500 (mock)</span>
       <span id="queue-badge" class="badge tabular" aria-label="Status antrean">Antrean: 0</span>
+      <button id="btn-open-settings" type="button" class="btn btn-ghost" aria-label="Buka Pengaturan dan Log">Pengaturan &amp; Log</button>
       <button id="theme-toggle" type="button" class="btn btn-ghost" aria-label="Ubah tema gelap atau terang">Tema Gelap</button>
     </div>
   </header>
@@ -117,6 +118,9 @@
               <label for="creative-provider">Provider Perencanaan</label>
               <select id="creative-provider">
                 <option value="mock">Mock Lokal (Default — 0 kredit)</option>
+                <option value="gemini">Google Gemini API (Perlu GEMINI_API_KEY + Persetujuan)</option>
+                <option value="openai">OpenAI API (Perlu OPENAI_API_KEY + Persetujuan)</option>
+                <option value="local">Local Ollama (Loopback 127.0.0.1 — 0 biaya cloud)</option>
                 <option value="flow_agent">Google Flow Agent (Model dikelola Flow — NOT LIVETESTED)</option>
                 <option value="mcp_handoff">Manual / MCP JSON Import (Offline)</option>
               </select>
@@ -281,7 +285,11 @@
           <div id="characters-list" style="margin-top:12px;"></div>
         </div>
         <div class="card">
-          <h3 class="sub-title">Perpustakaan Media</h3>
+          <div class="card-header">
+            <h3 class="sub-title" style="margin:0;">Perpustakaan Media</h3>
+            <label class="btn btn-primary" for="upload-asset-file" style="cursor:pointer;">Unggah Gambar / Audio / Video</label>
+            <input id="upload-asset-file" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,audio/wav,audio/mpeg" hidden />
+          </div>
           <div id="assets-list" class="muted">Belum ada aset media.</div>
         </div>
       </section>
@@ -350,6 +358,19 @@
           <p class="muted">Semua fitur live provider dan Flow Agent berlabel <strong>NOT_LIVETESTED</strong> sampai lulus verifikasi G6A/G6B dengan persetujuan operator.</p>
           <div id="settings-providers"></div>
         </div>
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="sub-title" style="margin:0;">Backup Workspace &amp; Log Diagnostik (Redacted)</h3>
+              <p id="log-file-path" class="muted" style="margin:4px 0 0;">File log teredaksi bebas token/cookie/API key.</p>
+            </div>
+            <div class="row-actions">
+              <button id="btn-workspace-backup" type="button" class="btn btn-primary">Backup Workspace</button>
+              <button id="btn-refresh-logs" type="button" class="btn">Muat Log Terbaru</button>
+            </div>
+          </div>
+          <div id="live-logs-box" class="muted">Belum ada entri log.</div>
+        </div>
       </section>
     </main>
   </div>
@@ -385,6 +406,21 @@
     <div class="row-actions" style="margin-top:16px;justify-content:flex-end;">
       <button id="btn-fa-cancel" type="button" class="btn">Batal</button>
       <button id="btn-fa-send" type="button" class="btn btn-primary">Kirim query teks</button>
+    </div>
+  </dialog>
+
+  <!-- CRITICAL DIALOG 3: Remote Creative API Consent (OpenAI / Gemini) -->
+  <dialog id="dialog-creative-consent" class="studio-dialog" aria-labelledby="dlg-cr-title">
+    <h3 id="dlg-cr-title" class="sub-title">Persetujuan Query Creative Provider</h3>
+    <p class="muted">Mengirim 1 permintaan teks perencanaan ke API eksternal. Biaya API terpisah dari kredit Google Flow.</p>
+    <div id="dlg-cr-body" class="muted"></div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:12px;">
+      <input id="chk-cr-explicit" type="checkbox" />
+      <span>Saya menyetujui 1 permintaan perencanaan ini sesuai batas token di atas.</span>
+    </label>
+    <div class="row-actions" style="margin-top:16px;justify-content:flex-end;">
+      <button id="btn-cr-cancel" type="button" class="btn">Batal</button>
+      <button id="btn-cr-submit" type="button" class="btn btn-primary" disabled>Kirim 1 Permintaan</button>
     </div>
   </dialog>
 

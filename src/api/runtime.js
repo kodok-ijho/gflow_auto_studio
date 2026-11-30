@@ -11,7 +11,11 @@ import { createEngineRouter } from "../engines/router.js";
 import { createCreativeController } from "../creative/controller.js";
 import { createMockCreativeAdapter } from "../creative/providers/mock.js";
 import { createMcpHandoffAdapter } from "../creative/providers/stubs.js";
+import { createOpenAiCreativeAdapter } from "../creative/providers/openai.js";
+import { createGeminiCreativeAdapter } from "../creative/providers/gemini.js";
+import { createLocalOllamaCreativeAdapter } from "../creative/providers/local-ollama.js";
 import { createFlowAgentBridgeAdapter } from "../creative/flow-agent/bridge.js";
+import { createLiveLogger } from "../infrastructure/live-logger.js";
 import { recoverAfterRestart } from "../domain/production-controller.js";
 
 export function createEventBus(maxHistory = 200) {
@@ -63,6 +67,7 @@ export function createStudioRuntime({
 } = {}) {
   const root = workspaceRoot || config.workspaceDir || config.home;
   mkdirSync(root, { recursive: true });
+  const logger = createLiveLogger({ workspaceRoot: root });
   const resolvedDbPath = dbPath || join(root, "studio.sqlite3");
 
   runMigrations(resolvedDbPath, { targetVersion: 3 });
@@ -107,6 +112,9 @@ export function createStudioRuntime({
     db,
     adapters: [
       createMockCreativeAdapter(),
+      createOpenAiCreativeAdapter({ logger }),
+      createGeminiCreativeAdapter({ logger }),
+      createLocalOllamaCreativeAdapter({ logger }),
       flowAgentAdapter,
       createMcpHandoffAdapter(),
       ...extraCreativeAdapters
@@ -152,6 +160,7 @@ export function createStudioRuntime({
     workspaceRoot: root,
     dbPath: resolvedDbPath,
     db,
+    logger,
     mockAdapter,
     gflowAdapter,
     legacyAdapter,
