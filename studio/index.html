@@ -1,771 +1,363 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Flow Studio</title>
-<style>
-  :root {
-    --bg: #101114; --panel: #181a1f; --raised: #20232a; --line: #2c3038; --text: #e8eaee; --muted: #9299a6;
-    --accent: #f2b84b; --accent-ink: #1a1405; --ok: #6fcf97; --bad: #f2777a; --paid: #f2994a;
-    --radius: 8px; --font: system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace;
-  }
-  @media (prefers-color-scheme: light) {
-    :root { --bg: #f4f3ef; --panel: #ffffff; --raised: #f0efea; --line: #dcdad2; --text: #1c1d21; --muted: #666b75;
-      --accent: #b9770a; --accent-ink: #ffffff; --ok: #1f8a52; --bad: #c0393c; --paid: #b55d10; }
-  }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--font); }
-  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  header h1 { font-size: 16px; margin: 0; letter-spacing: 0.02em; }
-  header h1 span { color: var(--accent); }
-  .pill { padding: 3px 10px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
-  .pill.ok { color: var(--ok); } .pill.bad { color: var(--bad); }
-  .credits { margin-left: auto; font-variant-numeric: tabular-nums; }
-  .credits b { font-size: 18px; color: var(--accent); }
-  main { display: grid; grid-template-columns: minmax(360px, 520px) 1fr; height: calc(100% - 55px); }
-  .left, .right { overflow-y: auto; padding: 16px 20px 40px; }
-  .left { border-right: 1px solid var(--line); }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; height: auto; } .left { border-right: 0; border-bottom: 1px solid var(--line); } }
-  nav { display: flex; gap: 2px; flex-wrap: wrap; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
-  nav button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 8px 10px; font: inherit; cursor: pointer; }
-  nav button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
-  nav small { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
-  nav small.free { color: var(--ok); } nav small.paid { color: var(--paid); }
-  section[hidden] { display: none; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 20px 0 8px; font-weight: 600; }
-  h2:first-child { margin-top: 0; }
-  p.lead { color: var(--muted); margin: 0 0 14px; }
-  label { display: block; margin: 10px 0 4px; font-size: 12px; color: var(--muted); }
-  input, textarea, select { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; font: inherit; }
-  input[type="file"] { padding: 6px; } input[type="checkbox"] { width: auto; }
-  textarea { min-height: 84px; resize: vertical; }
-  input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
-  button.go { margin-top: 14px; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: var(--radius); padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; }
-  button.go:disabled { opacity: 0.5; cursor: progress; }
-  button.small { background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; font: 12px var(--font); cursor: pointer; }
-  button.small.danger { color: var(--bad); }
-  .msg { margin-top: 10px; padding: 8px 10px; border-radius: var(--radius); background: var(--raised); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); } .msg:empty { display: none; }
-  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
-  .job { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: baseline; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 6px; }
-  .job .state { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .job .state.running { color: var(--accent); } .job .state.done { color: var(--ok); } .job .state.failed { color: var(--bad); }
-  .job .detail { grid-column: 1 / -1; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-  .job .detail.bad { color: var(--bad); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-  .card img, .card video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; }
-  .card audio { display: block; width: 100%; margin-top: 8px; }
-  .card .meta { padding: 8px 10px; }
-  .card .name { font: 12px var(--mono); overflow-wrap: anywhere; }
-  .card .acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-  .empty { color: var(--muted); padding: 18px; border: 1px dashed var(--line); border-radius: var(--radius); text-align: center; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
-  td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
-  td.acts { white-space: nowrap; text-align: right; }
-  .filter { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
-  .filter select { width: auto; }
-  .filmstrip { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0; margin-top: 6px; }
-  .filmstrip .pose-card { flex: 0 0 120px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; font-size: 11px; text-align: center; }
-  .board-scene { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px 10px; margin-top: 10px; }
-  .board-scene .top { display: flex; align-items: center; gap: 8px; }
-  .board-scene .top input { width: 70px; }
-  .board-scene .top .state { margin-left: auto; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .board-scene .top .state.done { color: var(--ok); }
-  .board-scene textarea { min-height: 60px; }
-  .filmstrip .pose-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 4px; }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Video Studio</title>
+  <link rel="stylesheet" href="/studio/styles.css" />
 </head>
-<body>
-<header>
-  <h1>Flow <span>Studio</span></h1>
-  <span id="session" class="pill">checking Flow…</span>
-  <span id="plan" class="pill" hidden></span>
-  <span id="account" class="pill" hidden></span>
-  <button class="small" id="switch-account" title="Open Google's account page in the Flow window">Switch account</button>
-  <span id="queue" class="pill" hidden></span>
-  <span class="credits"><b id="credits">–</b> credits</span>
-  <button class="small" id="refresh">Check Flow</button>
-</header>
+<body data-studio-token="__TOKEN__">
+  <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
 
-<main>
-  <div class="left">
-    <nav id="tabs" role="tablist"></nav>
-
-    <section id="tab-board" hidden>
-      <p class="lead">The film's plan, kept on this computer with its files. Flow projects belong to one Google account, so this is what lets you carry on from another account when credits run out: switch account, then Resume.</p>
-      <div class="row">
-        <div><label for="b-title">Title</label><input id="b-title"></div>
-        <div><label for="b-aspect">Shape</label><select id="b-aspect"><option>16:9</option><option>9:16</option></select></div>
-      </div>
-      <label for="b-preset">Style preset</label><select id="b-preset"><option value="">none</option><option>3d-animation</option><option>claymation</option><option>concept-sketch</option><option>charcoal</option></select>
-      <label for="b-style">Style shared by every scene (added after the preset)</label><input id="b-style" placeholder="cinematic, warm candlelight, 35mm film grain">
-      <label for="b-script">Script</label><textarea id="b-script"></textarea>
-      <label for="b-cast">Cast, one per line: Name | portrait file (optional) | look</label>
-      <textarea id="b-cast" placeholder="Kakak | /home/me/flow-studio-out/_cast/Kakak.jpg | thin man in his fifties, grey beard, worn brown robe"></textarea>
-      <label for="b-locations">Locations, one per line: Name | image file (optional) | description</label>
-      <textarea id="b-locations" placeholder="Gang Madinah | | sunlit mud-brick alley, warm golden light"></textarea>
-      <label for="b-props">Props, one per line: Name | image file (optional) | description</label>
-      <textarea id="b-props"></textarea>
-      <h2>Scenes</h2>
-      <div id="b-scenes"></div>
-      <button class="small" data-run="addBoardScene">+ Add scene</button>
-      <div>
-        <button class="go" data-run="loadBoard">Load</button>
-        <button class="go" data-run="saveBoard">Save storyboard</button>
-        <button class="go" data-run="resumeBoard">Resume production</button>
-      </div>
-      <div class="msg" id="board-msg"></div>
-    </section>
-
-    <section id="tab-cast">
-      <p class="lead">Make a character once, then use it in any scene as a reference. Free.</p>
-      <label for="c-name">Name</label><input id="c-name" placeholder="Pip">
-      <label for="c-describe">Look (describe exactly one figure)</label>
-      <textarea id="c-describe" placeholder="A small cartoon lamplighter: navy coat with brass buttons, mustard flat cap, a long brass lantern pole."></textarea>
-      <label for="c-personality">Personality (optional)</label><input id="c-personality" placeholder="Patient, quietly stubborn, never hurries">
-      <div class="row">
-        <div><label for="c-voice">Flow stock voice (optional)</label><input id="c-voice"></div>
-        <div><label for="c-image">Or build from a picture</label><input id="c-image" type="file" accept="image/*"></div>
-      </div>
-      <button class="go" data-run="createCharacter">Create character</button>
-      <div class="msg" id="cast-msg"></div>
-      <h2>Edit a character in place</h2>
-      <div class="row">
-        <div><label for="e-name">Character</label><input id="e-name" list="cast-names"><datalist id="cast-names"></datalist></div>
-      </div>
-      <label for="e-look">Change</label><input id="e-look" placeholder="Make his coat red, keep everything else the same">
-      <button class="go" data-run="editCharacter">Redraw</button>
-      <button class="small" data-run="loadCast">List cast</button>
-      <div class="msg" id="edit-msg"></div>
-    </section>
-
-    <section id="tab-frames" hidden>
-      <p class="lead">Key stills are free on Flow's default image model. Get the look right here before spending on video.</p>
-      <label for="f-prompts">One still per line</label>
-      <textarea id="f-prompts" style="min-height:130px" placeholder="Pip on a rooftop at dusk, looking out over a dark town&#10;Pip lighting the first street lamp&#10;The whole town glowing, Pip tiny at the bottom of the frame"></textarea>
-      <label for="f-style">Added to every line (style, character look)</label><input id="f-style" placeholder="Flat cartoon style, soft dusk palette">
-      <div class="row">
-        <div><label for="f-aspect">Shape</label><select id="f-aspect"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>3:4</option></select></div>
-        <div><label for="f-refs">Characters to keep on-model</label><input id="f-refs" list="cast-names" placeholder="Pip"></div>
-      </div>
-      <button class="go" data-run="makeFrames">Draw stills</button>
-      <div class="msg" id="frames-msg"></div>
-    </section>
-
-    <section id="tab-shots" hidden>
-      <p class="lead">Clips cost credits. Flow's own price is read first, and the shot is skipped if it is over your limit.</p>
-      <label for="s-prompt">Shot</label>
-      <textarea id="s-prompt" placeholder="Pip raises his lantern pole and lights the street lamp; warm light spreads across the cobbles."></textarea>
-      <div class="row">
-        <div><label for="s-technique">Camera / technique</label><select id="s-technique"><option value="">Described in the prompt</option></select></div>
-        <div><label for="s-model">Model (blank = Flow's current)</label><input id="s-model" placeholder="Omni Flash"></div>
-      </div>
-      <div class="row">
-        <div><label for="s-aspect">Shape</label><select id="s-aspect"><option>16:9</option><option>9:16</option></select></div>
-        <div><label for="s-duration">Seconds</label><select id="s-duration"><option value="">Flow's default</option><option>4</option><option>6</option><option>8</option><option>10</option></select></div>
-        <div><label for="s-resolution">Quality</label><select id="s-resolution"><option value="">Flow's default</option><option>720p</option><option>360p</option></select></div>
-        <div><label for="s-variants">Takes</label><select id="s-variants"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
-      </div>
-      <label for="s-economy">Save credits (used when Model and Quality are left blank)</label><select id="s-economy"><option value="">Off</option><option value="draft">Draft: Omni Flash 360p (8 credits)</option><option value="lite">Veo 3.1 Lite 720p (10 credits)</option></select>
-      <h2>Where the shot starts and lands</h2>
-      <label for="s-first">Opening frame</label><input id="s-first" placeholder="Path, or use a gallery still's “Start” button">
-      <label for="s-last">Closing frame</label><input id="s-last" placeholder="Path, or use a gallery still's “End” button">
-      <label for="s-chain">Or continue exactly from this clip's last frame</label><input id="s-chain" placeholder="Use a gallery clip's “Continue” button">
-      <label for="s-refs">Or lock characters instead (not together with frames)</label><input id="s-refs" list="cast-names" placeholder="Pip">
-      <div class="row">
-        <div><label for="s-max">Credit limit for this shot</label><input id="s-max" type="number" min="0" value="15"></div>
-        <div><label for="s-upscale">Download</label><select id="s-upscale"><option value="original">Original</option><option value="upscaled">Free upscale (paid plans)</option></select></div>
-      </div>
-      <button class="go" data-run="makeShot">Queue shot</button>
-      <div class="msg" id="shots-msg"></div>
-    </section>
-
-    <section id="tab-motion" hidden>
-      <p class="lead">Transfer movement from a reference video onto your character (Artlist / Kling Motion Control style) using Flow poses and frame interpolation.</p>
-
-      <h2>1. Performance Reference Video</h2>
-      <label for="m-video">Reference video (path or upload)</label>
-      <input id="m-video" placeholder="Upload below or click “Motion Ref” on a gallery video">
-      <div class="row">
-        <div><label for="m-video-file">Upload video</label><input id="m-video-file" type="file" accept="video/*"></div>
-        <div><label for="m-seg">Max clip length (s)</label><input id="m-seg" type="number" min="1" max="10" value="3"></div>
-      </div>
-      <button class="go" data-run="planMotion">1. Extract poses & plan</button>
-      <div class="msg" id="motion-plan-msg"></div>
-      <div id="motion-plan-view"></div>
-
-      <h2>2. Character Reference</h2>
-      <label for="m-character">Character to animate</label>
-      <div class="row">
-        <div><input id="m-character" list="cast-names" placeholder="Character from Cast, or image path"></div>
-        <div><input id="m-character-file" type="file" accept="image/*"></div>
-      </div>
-      <label for="m-prompt">Setting & style</label>
-      <input id="m-prompt" placeholder="cinematic lighting, photorealistic, 8k">
-      <button class="go" data-run="generateMotionStills">2. Draw character poses (free stills)</button>
-      <div class="msg" id="motion-stills-msg"></div>
-
-      <h2>3. Generate Motion Clips</h2>
-      <div class="row">
-        <div><label for="m-maxcredits">Credit limit per clip</label><input id="m-maxcredits" type="number" min="0" value="15"></div>
-        <div><label for="m-model">Model (blank = Flow default)</label><input id="m-model" placeholder="Omni Flash"></div>
-      </div>
-      <label for="m-economy">Save credits (used when Model is blank)</label><select id="m-economy"><option value="">Off</option><option value="draft">Draft: Omni Flash 360p (8 credits)</option><option value="lite">Veo 3.1 Lite 720p (10 credits)</option></select>
-      <button class="go" data-run="generateMotionClips">3. Queue motion clips</button>
-      <div class="msg" id="motion-clips-msg"></div>
-
-      <h2>4. Retime & Join Film</h2>
-      <div class="row">
-        <div><label for="m-name">Output film name</label><input id="m-name" value="motion"></div>
-        <div style="display:flex;align-items:flex-end;margin-bottom:4px">
-          <label style="margin:0"><input id="m-audio" type="checkbox" checked> Lay source audio over result</label>
-        </div>
-      </div>
-      <button class="go" data-run="joinMotion">4. Retime & Join</button>
-      <div class="msg" id="motion-join-msg"></div>
-      <div id="motion-result-view"></div>
-
-      <h2>Or: true motion transfer with Kling (kie.ai)</h2>
-      <p class="hint">Copies the movement exactly, in one step, from the reference video and the character image above (an image file, not a Cast name). Paid in dollars from your kie.ai balance, not Flow credits.</p>
-      <div class="row">
-        <div><label for="k-model">Model</label><select id="k-model"><option value="kling-2.6">Kling 2.6 (≈ $0.063/s at 720p)</option><option value="kling-3.0">Kling 3.0 (≈ $0.11/s at 720p)</option></select></div>
-        <div><label for="k-res">Quality</label><select id="k-res"><option>720p</option><option>1080p</option></select></div>
-        <div><label for="k-orient">Follow framing of</label><select id="k-orient"><option value="video">The video (up to 30 s)</option><option value="image">The image (up to 10 s)</option></select></div>
-        <div><label for="k-max">Limit (USD)</label><input id="k-max" type="number" min="0" step="0.1" value="1"></div>
-      </div>
-      <button class="go" data-run="quoteTransfer">Price check (free)</button>
-      <button class="go" data-run="runTransfer">Transfer motion</button>
-      <div class="msg" id="transfer-msg"></div>
-      <label for="k-key">kie.ai API key</label>
-      <input id="k-key" type="password" autocomplete="off" placeholder="From kie.ai/api-key">
-      <p class="hint">Checked with kie.ai, then stored only on this computer. Never paste it into a chat.</p>
-      <button class="go" data-run="saveKieKey">Save kie.ai key</button>
-      <div class="msg" id="kie-key-msg"></div>
-    </section>
-
-    <section id="tab-voice" hidden>
-      <p class="lead">Narration costs no Flow credits. Record it early: its length tells you how much footage you need.</p>
-      <label for="v-text">Narration</label>
-      <textarea id="v-text" style="min-height:120px"></textarea>
-      <div class="row">
-        <div><label for="v-engine">Engine</label><select id="v-engine"><option value="google">Google AI Studio</option><option value="local">This computer</option></select></div>
-        <div><label for="v-voice">Voice</label><select id="v-voice"></select></div>
-      </div>
-      <label for="v-style">How to read it (Google only, keep it short)</label><input id="v-style" placeholder="warmly and unhurried, like a bedtime story">
-      <label for="v-file">File name</label><input id="v-file" value="narration">
-      <button class="go" data-run="narrate">Record</button>
-      <div class="msg" id="voice-msg"></div>
-      <h2>Google AI Studio key</h2>
-      <p class="hint" id="key-state"></p>
-      <input id="v-key" type="password" autocomplete="off" placeholder="Paste your API key here…">
-      <p class="hint">Free at aistudio.google.com/apikey. Checked with Google, then stored only on this computer. Never paste it into a chat.</p>
-      <button class="go" data-run="saveKey">Save key</button>
-      <div class="msg" id="key-msg"></div>
-    </section>
-
-    <section id="tab-restyle" hidden>
-      <p class="lead">Change a clip you already have: light, weather, background. Flow gives no price beforehand, and an edit has cost more than a new clip.</p>
-      <label for="r-asset">Clip title in Flow</label><input id="r-asset" placeholder="Start of the title, from the Library tab">
-      <label for="r-prompt">Change</label><textarea id="r-prompt" placeholder="Make it snow; keep everything else the same."></textarea>
-      <button class="go" data-run="restyle">Restyle clip</button>
-      <div class="msg" id="restyle-msg"></div>
-    </section>
-
-    <section id="tab-cut" hidden>
-      <p class="lead">Joined on this computer with FFmpeg. No credits.</p>
-      <label for="k-clips">Clips in playing order, one per line (blank = this film's scene clips in number order)</label>
-      <textarea id="k-clips" placeholder="Use a gallery clip's “Add to cut” button"></textarea>
-      <label for="k-voice">Narration</label><input id="k-voice" placeholder="Use a gallery narration's “Narration” button">
-      <label for="k-music">Music</label><input id="k-music">
-      <label for="k-music-file">Upload music</label><input id="k-music-file" type="file" accept="audio/*">
-      <div class="row">
-        <div><label for="k-clipvol">Clips' own sound</label><input id="k-clipvol" type="number" min="0" max="1" step="0.05" value="1"></div>
-        <div><label for="k-musicvol">Music level</label><input id="k-musicvol" type="number" min="0" max="2" step="0.05" value="0.25"></div>
-        <div><label for="k-name">Film name</label><input id="k-name" value="film"></div>
-      </div>
-      <label><input id="k-hold" type="checkbox" checked> Hold the last frame if the narration runs longer than the footage</label>
-      <button class="go" data-run="cutFilm">Cut film</button>
-      <div class="msg" id="cut-msg"></div>
-    </section>
-
-    <section id="tab-library" hidden>
-      <p class="lead">Everything in the open Flow project. Downloading again is free; never regenerate a clip you already paid for.</p>
-      <button class="go" data-run="loadLibrary">Read Flow's library</button>
-      <div class="msg" id="library-msg"></div>
-      <table id="library"></table>
-    </section>
-  </div>
-
-  <div class="right">
-    <div class="filter">
-      <label for="project" style="margin:0">Film</label>
-      <input id="project" list="projects" value="untitled" style="max-width:240px"><datalist id="projects"></datalist>
-      <span class="hint" id="root"></span>
+  <header class="topbar" role="banner">
+    <div class="topbar-brand">
+      <h1 class="brand-title">AI Video Studio</h1>
+      <label class="muted" for="project-switcher" style="position:absolute;left:-9999px;">Pilih proyek</label>
+      <select id="project-switcher" aria-label="Pilih proyek" style="min-height:36px;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">
+        <option value="">Belum ada proyek</option>
+      </select>
     </div>
-    <h2>Progress</h2>
-    <div id="jobs"><div class="empty">Nothing queued.</div></div>
-    <h2>Saved work</h2>
-    <div id="gallery" class="grid"></div>
+
+    <div class="topbar-meta">
+      <span id="mode-badge" class="badge badge-mock" aria-label="Mode runtime">MOCK · Offline Aman</span>
+      <span id="account-badge" class="badge" aria-label="Status akun">Akun: Mock Demo Local</span>
+      <span id="credits-badge" class="badge tabular" aria-label="Snapshot kredit">Kredit: 500 (mock)</span>
+      <span id="queue-badge" class="badge tabular" aria-label="Status antrean">Antrean: 0</span>
+      <button id="theme-toggle" type="button" class="btn btn-ghost" aria-label="Ubah tema gelap atau terang">Tema Gelap</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <nav class="sidebar" aria-label="Navigasi utama">
+      <button class="nav-btn" type="button" data-view="home" aria-current="page">Beranda &amp; Proyek</button>
+      <button class="nav-btn" type="button" data-view="story">AI Story Studio</button>
+      <button class="nav-btn" type="button" data-view="board">Storyboard</button>
+      <button class="nav-btn" type="button" data-view="characters">Karakter &amp; Media</button>
+      <button class="nav-btn" type="button" data-view="queue">Antrean &amp; Review</button>
+      <button class="nav-btn" type="button" data-view="timeline">Timeline &amp; Export</button>
+      <button class="nav-btn" type="button" data-view="credits">Kredit &amp; Aktivitas</button>
+      <button class="nav-btn" type="button" data-view="settings">Pengaturan</button>
+    </nav>
+
+    <main id="main-content" class="main-area" tabindex="-1">
+      <div id="live-status" aria-live="polite" class="muted" style="margin-bottom:8px;"></div>
+      <div id="alert-status" role="alert" aria-live="assertive" hidden class="banner banner-danger"></div>
+
+      <!-- Flow Agent Incident Banner (shown only when account is durably blocked) -->
+      <section id="incident-banner" class="banner banner-danger" hidden aria-label="Peringatan insiden Flow Agent">
+        <div>
+          <strong>Agent meminta pembuatan media — perencanaan dihentikan</strong>
+          <p id="incident-detail" class="muted" style="margin:4px 0 0;">Akun terkunci sementara sampai operator meninjau bukti dan melakukan rekonsiliasi. Tidak ada persetujuan media otomatis.</p>
+        </div>
+        <button id="btn-open-reconcile" type="button" class="btn btn-danger">Tinjau &amp; Rekonsiliasi</button>
+      </section>
+
+      <!-- VIEW 1: Home / Onboarding & Projects -->
+      <section id="view-home" class="view-panel" aria-label="Beranda dan Daftar Proyek">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="section-title">Mulai Produksi Video Lokal</h2>
+              <p class="muted" style="margin:4px 0 0;">Mode MOCK aktif secara default — 0 login Google, 0 panggilan jaringan, 0 kredit terpakai.</p>
+            </div>
+            <div class="row-actions">
+              <button id="btn-demo-mock" type="button" class="btn btn-primary">Buat Proyek Demo Mock</button>
+              <button id="btn-goto-story" type="button" class="btn">Buat dari Ide (AI Story Studio)</button>
+            </div>
+          </div>
+
+          <form id="form-create-project" class="form-grid" aria-label="Buat proyek baru">
+            <div class="field">
+              <label for="new-proj-title">Judul Proyek</label>
+              <input id="new-proj-title" name="title" type="text" required placeholder="Contoh: Iklan Lingkungan Bersih" />
+            </div>
+            <div class="field">
+              <label for="new-proj-aspect">Rasio Aspek</label>
+              <select id="new-proj-aspect" name="aspect">
+                <option value="16:9">16:9 (Landscape)</option>
+                <option value="9:16">9:16 (Vertical)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="new-proj-target">Target Durasi (detik)</label>
+              <input id="new-proj-target" name="target_sec" type="number" min="4" max="1800" value="31" class="tabular" />
+            </div>
+            <div class="field" style="justify-content:flex-end;">
+              <button type="submit" class="btn btn-primary">Buat Proyek</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="sub-title" style="margin:0;">Daftar Proyek</h3>
+            <span id="project-count" class="badge tabular">0 proyek</span>
+          </div>
+          <div id="project-list"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: AI Story Studio (Mandatory v1 + Flow Agent Safe Planner UI) -->
+      <section id="view-story" class="view-panel" hidden aria-label="AI Story Studio">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="section-title">AI Story Studio</h2>
+              <p class="muted" style="margin:4px 0 0;">Rencanakan cerita, karakter, set, storyboard, dan prompt secara terstruktur. Perencanaan tidak pernah merender media atau memotong kredit Flow.</p>
+            </div>
+            <div class="segmented" role="group" aria-label="Mode Perencanaan">
+              <button type="button" data-plan-mode="full_ai" aria-pressed="true">Full AI</button>
+              <button type="button" data-plan-mode="manual" aria-pressed="false">Manual</button>
+              <button type="button" data-plan-mode="hybrid" aria-pressed="false">Hybrid</button>
+            </div>
+          </div>
+
+          <div class="form-grid" style="margin-bottom:12px;">
+            <div class="field">
+              <label for="creative-provider">Provider Perencanaan</label>
+              <select id="creative-provider">
+                <option value="mock">Mock Lokal (Default — 0 kredit)</option>
+                <option value="flow_agent">Google Flow Agent (Model dikelola Flow — NOT LIVETESTED)</option>
+                <option value="mcp_handoff">Manual / MCP JSON Import (Offline)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Status &amp; Kebijakan Flow Agent</label>
+              <div class="row-actions">
+                <span id="flow-agent-status-badge" class="badge badge-mock">MOCK · Nonaktif</span>
+                <span id="flow-agent-policy-badge" class="badge">Konfirmasi: Wajib Always</span>
+                <span id="flow-agent-quota-badge" class="badge tabular">Kuota teks: Belum diketahui</span>
+              </div>
+            </div>
+          </div>
+
+          <form id="form-story-brief" aria-label="Form Brief Cerita">
+            <div class="form-grid">
+              <div class="field">
+                <label for="brief-title">Judul Cerita</label>
+                <input id="brief-title" type="text" value="Lingkungan Bersih" />
+              </div>
+              <div class="field">
+                <label for="brief-aspect">Aspek</label>
+                <select id="brief-aspect">
+                  <option value="16:9">16:9</option>
+                  <option value="9:16">9:16</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="brief-duration">Durasi Target (ms)</label>
+                <input id="brief-duration" type="number" value="31000" min="4000" max="1800000" class="tabular" />
+              </div>
+              <div class="field">
+                <label for="brief-lang">Bahasa</label>
+                <input id="brief-lang" type="text" value="id-ID" />
+              </div>
+            </div>
+            <div class="field" style="margin-top:12px;">
+              <label for="brief-prompt">Ide / Brief Cerita (Wajib)</label>
+              <textarea id="brief-prompt" required>Buat iklan layanan masyarakat pendek tentang siswa yang membersihkan sampah di teras dan mengajak menjaga kebersihan.</textarea>
+            </div>
+            <div class="row-actions" style="margin-top:12px;">
+              <button id="btn-generate-proposal" type="submit" class="btn btn-primary">Buat Proposal AI (Perencanaan Saja)</button>
+              <button id="btn-copy-flow-prompt" type="button" class="btn">Salin prompt untuk Flow</button>
+              <button id="btn-toggle-manual-import" type="button" class="btn">Tempel / Impor JSON</button>
+            </div>
+          </form>
+
+          <!-- Manual Copy / Paste JSON Fallback Panel -->
+          <div id="manual-import-panel" hidden style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
+            <h3 class="sub-title">Fallback Manual: Tempel / Impor StoryPlan JSON</h3>
+            <p class="muted">Validasi JSON Schema + semantik dilakukan lokal tanpa panggilan jaringan. Teks biasa tetap draf manual sampai dipetakan.</p>
+            <div class="field">
+              <label for="manual-json-input">JSON Proposal (StoryPlan v1)</label>
+              <textarea id="manual-json-input" placeholder='{"schema_version":1,"title":"..."}'></textarea>
+            </div>
+            <div class="row-actions" style="margin-top:8px;">
+              <button id="btn-import-json" type="button" class="btn btn-primary">Validasi &amp; Impor Proposal</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Five Mandatory Review Tabs -->
+        <div class="card" id="proposal-review-card">
+          <div class="card-header">
+            <div>
+              <h3 class="sub-title" style="margin:0;">Tinjauan Proposal AI <span id="proposal-rev-badge" class="badge">Belum ada proposal</span></h3>
+              <p class="muted" style="margin:4px 0 0;">Status proposal siap ≠ media selesai. Placeholder belum menghasilkan aset atau kredit.</p>
+            </div>
+            <div class="row-actions">
+              <button id="btn-apply-proposal" type="button" class="btn btn-primary" disabled>Terapkan ke Storyboard</button>
+            </div>
+          </div>
+
+          <div class="tablist" role="tablist" aria-label="Tab tinjauan proposal">
+            <button class="tab-btn" role="tab" type="button" data-story-tab="cerita" aria-selected="true">Cerita</button>
+            <button class="tab-btn" role="tab" type="button" data-story-tab="karakter" aria-selected="false">Karakter</button>
+            <button class="tab-btn" role="tab" type="button" data-story-tab="set" aria-selected="false">Set &amp; Environment</button>
+            <button class="tab-btn" role="tab" type="button" data-story-tab="storyboard" aria-selected="false">Storyboard</button>
+            <button class="tab-btn" role="tab" type="button" data-story-tab="prompts" aria-selected="false">Prompts &amp; Production</button>
+          </div>
+
+          <!-- Section Locks & Scoped Refine -->
+          <div class="row-actions" style="margin-bottom:12px;">
+            <label><input type="checkbox" data-lock-field="script" /> Kunci Naskah</label>
+            <label><input type="checkbox" data-lock-field="characters" /> Kunci Karakter</label>
+            <label><input type="checkbox" data-lock-field="environments" /> Kunci Set</label>
+            <input id="refine-instruction" type="text" placeholder="Instruksi revisi terarah (mis. perjelas aksi shot 1)" style="flex:1;min-width:200px;min-height:36px;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
+            <button id="btn-refine-section" type="button" class="btn" disabled>Revisi dengan AI</button>
+          </div>
+
+          <div id="proposal-tab-content" class="muted">Buat atau impor proposal untuk meninjau 5 tab cerita.</div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: Storyboard + Shot Inspector -->
+      <section id="view-board" class="view-panel" hidden aria-label="Storyboard dan Shot Inspector">
+        <div class="card-header">
+          <div>
+            <h2 class="section-title">Storyboard</h2>
+            <p class="muted" style="margin:4px 0 0;">Native Extend dan Frame Chaining dibedakan jelas. Klik "Siapkan render" tidak menghabiskan kredit.</p>
+          </div>
+          <div class="row-actions">
+            <button id="btn-add-scene" type="button" class="btn">Tambah Adegan</button>
+            <button id="btn-add-shot" type="button" class="btn">Tambah Shot</button>
+            <button id="btn-prepare-selected" type="button" class="btn btn-primary">Siapkan render (0 kredit)</button>
+          </div>
+        </div>
+
+        <div class="board-layout">
+          <div id="board-scenes-container"></div>
+
+          <aside class="card" aria-label="Shot Inspector">
+            <h3 class="sub-title">Shot Inspector</h3>
+            <div id="inspector-empty" class="muted">Pilih satu shot pada Storyboard untuk menyunting prompt, mode, dan referensi.</div>
+            <form id="form-shot-inspector" hidden>
+              <div class="field">
+                <label for="insp-title">Judul Shot</label>
+                <input id="insp-title" type="text" />
+              </div>
+              <div class="field" style="margin-top:8px;">
+                <label for="insp-mode">Mode Generasi</label>
+                <select id="insp-mode">
+                  <option value="t2i">T2I (Text to Image)</option>
+                  <option value="t2v">T2V (Text to Video)</option>
+                  <option value="i2v">I2V (Image to Video)</option>
+                  <option value="r2v">R2V (Reference to Video)</option>
+                  <option value="native_extend">Native Extend (1-hop Flow Asli)</option>
+                  <option value="frame_chain">Frame Chaining (Ekstrak Frame → I2V)</option>
+                </select>
+              </div>
+              <div class="field" style="margin-top:8px;">
+                <label for="insp-prompt">Prompt</label>
+                <textarea id="insp-prompt"></textarea>
+              </div>
+              <div class="row-actions" style="margin-top:12px;">
+                <button type="submit" class="btn btn-primary">Simpan Revisi Shot</button>
+                <button id="btn-insp-prepare" type="button" class="btn">Tinjau Kuota &amp; Siapkan</button>
+                <button id="btn-insp-chain" type="button" class="btn">Buat draft Frame Chaining</button>
+              </div>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 4: Characters & Media Library -->
+      <section id="view-characters" class="view-panel" hidden aria-label="Karakter dan Perpustakaan Media">
+        <div class="card">
+          <h2 class="section-title">Karakter &amp; Referensi Media</h2>
+          <form id="form-create-char" class="form-grid" style="margin-top:12px;">
+            <div class="field">
+              <label for="char-name">Nama Karakter</label>
+              <input id="char-name" type="text" required placeholder="Siswa Demo" />
+            </div>
+            <div class="field">
+              <label for="char-desc">Deskripsi &amp; Kostum</label>
+              <input id="char-desc" type="text" placeholder="Seragam biru sederhana" />
+            </div>
+            <div class="field" style="justify-content:flex-end;">
+              <button type="submit" class="btn btn-primary">Simpan Karakter</button>
+            </div>
+          </form>
+          <div id="characters-list" style="margin-top:12px;"></div>
+        </div>
+        <div class="card">
+          <h3 class="sub-title">Perpustakaan Media</h3>
+          <div id="assets-list" class="muted">Belum ada aset media.</div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: Queue & Take Review -->
+      <section id="view-queue" class="view-panel" hidden aria-label="Antrean Produksi dan Review Take">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="section-title">Antrean Produksi &amp; Review Take</h2>
+            <button id="btn-refresh-queue" type="button" class="btn">Muat Ulang</button>
+          </div>
+          <div id="queue-list" class="muted">Belum ada pekerjaan render.</div>
+        </div>
+      </section>
+
+      <!-- VIEW 6: Timeline & Export -->
+      <section id="view-timeline" class="view-panel" hidden aria-label="Timeline dan Export Lokal">
+        <div class="card">
+          <h2 class="section-title">Timeline &amp; Export FFmpeg Lokal</h2>
+          <p class="muted">Penyusunan klip non-destruktif dan export MP4/SRT lokal tanpa biaya kredit provider.</p>
+          <div id="timeline-summary" class="muted">Pilih take pada Storyboard untuk menyusun timeline.</div>
+        </div>
+      </section>
+
+      <!-- VIEW 7: Credits & Activity -->
+      <section id="view-credits" class="view-panel" hidden aria-label="Kredit dan Aktivitas Ledger">
+        <div class="card">
+          <h2 class="section-title">Kredit &amp; Ledger Aktivitas</h2>
+          <div id="ledger-summary" class="muted">Pilih proyek untuk melihat ringkasan reserved, confirmed, dan unknown hold.</div>
+        </div>
+      </section>
+
+      <!-- VIEW 8: Settings -->
+      <section id="view-settings" class="view-panel" hidden aria-label="Pengaturan Engine dan Provider">
+        <div class="card">
+          <h2 class="section-title">Pengaturan Engine &amp; Creative Providers</h2>
+          <p class="muted">Semua fitur live provider dan Flow Agent berlabel <strong>NOT_LIVETESTED</strong> sampai lulus verifikasi G6A/G6B dengan persetujuan operator.</p>
+          <div id="settings-providers"></div>
+        </div>
+      </section>
+    </main>
   </div>
-</main>
 
-<script>
-const TOKEN = "__TOKEN__";
-const $ = (id) => document.getElementById(id);
-const val = (id) => $(id).value.trim();
+  <!-- Mobile Bottom Navigation (visible <=768px) -->
+  <nav class="mobile-nav" aria-label="Navigasi seluler">
+    <button type="button" data-view="home" aria-current="page">Beranda</button>
+    <button type="button" data-view="story">Story AI</button>
+    <button type="button" data-view="board">Board</button>
+    <button type="button" data-view="queue">Antrean</button>
+  </nav>
 
-if (location.protocol === "file:") document.body.innerHTML = '<p style="padding:24px;color:#f2777a">This page needs its server. Run <code>npm run studio</code> in the flow-studio folder and open the address it prints.</p>';
+  <!-- CRITICAL DIALOG 1: Render Quote & Approval Ceremony (No pre-checked spend!) -->
+  <dialog id="dialog-approve-render" class="studio-dialog" aria-labelledby="dlg-approve-title">
+    <h3 id="dlg-approve-title" class="sub-title">Konfirmasi Persetujuan Render</h3>
+    <div id="dlg-approve-body" class="muted"></div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:12px;">
+      <input id="chk-approve-explicit" type="checkbox" />
+      <span id="lbl-approve-explicit">Saya memahami batas biaya dan menyetujui persetujuan satu kali ini.</span>
+    </label>
+    <div class="row-actions" style="margin-top:16px;justify-content:flex-end;">
+      <button id="btn-approve-cancel" type="button" class="btn">Batal</button>
+      <button id="btn-approve-submit" type="button" class="btn btn-primary" disabled>Setujui &amp; masukkan antrean</button>
+    </div>
+  </dialog>
 
-async function api(method, args = {}) {
-  const res = await fetch(`/api/${method}`, { method: "POST", headers: { "content-type": "application/json", "x-flow-token": TOKEN }, body: JSON.stringify(args) });
-  const data = await res.json();
-  const errMsg = typeof data.error === "string" ? data.error : data.error?.message;
-  if (!res.ok) throw new Error(errMsg || `Request failed (${res.status})`);
-  return data;
-}
-async function upload(input) {
-  const file = input.files[0];
-  if (!file) return undefined;
-  const res = await fetch(`/api/upload?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "x-flow-token": TOKEN }, body: file });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error);
-  return data.path;
-}
-const media = (path) => `/media?token=${TOKEN}&path=${encodeURIComponent(path)}`;
-const say = (id, text, kind = "") => { const el = $(id); el.textContent = text; el.className = `msg ${kind}`; };
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const asRefs = (text) => text.split(",").map((s) => s.trim()).filter(Boolean).map((s) => (s.startsWith("/") || s.startsWith("asset:") ? s : `asset:${s}`));
-const project = () => val("project") || "untitled";
+  <!-- CRITICAL DIALOG 2: Flow Agent One-Query Text Consent (NEVER has media approval button!) -->
+  <dialog id="dialog-flow-agent-consent" class="studio-dialog" aria-labelledby="dlg-fa-title">
+    <h3 id="dlg-fa-title" class="sub-title">Persetujuan 1 Query Teks Flow Agent</h3>
+    <p class="muted">Hanya mengirim 1 query teks perencanaan. <strong>Tidak ada persetujuan media atau pemotongan kredit gambar/video.</strong></p>
+    <div id="dlg-fa-body" class="muted"></div>
+    <div class="row-actions" style="margin-top:16px;justify-content:flex-end;">
+      <button id="btn-fa-cancel" type="button" class="btn">Batal</button>
+      <button id="btn-fa-send" type="button" class="btn btn-primary">Kirim query teks</button>
+    </div>
+  </dialog>
 
-// ---- tabs
-const TABS = [["board", "Storyboard", "free"], ["cast", "Cast", "free"], ["frames", "Frames", "free"], ["shots", "Shots", "credits"], ["motion", "Motion", "credits"], ["voice", "Voice", "free"], ["restyle", "Restyle", "credits"], ["cut", "Cut", "free"], ["library", "Library", "free"]];
-function show(tab) {
-  for (const [id] of TABS) {
-    $(`tab-${id}`).hidden = id !== tab;
-    $(`tabbtn-${id}`).setAttribute("aria-selected", String(id === tab));
-  }
-  try { localStorage.setItem("tab", tab); } catch {}
-}
-for (const [id, name, cost] of TABS) {
-  $("tabs").append(el("button", { id: `tabbtn-${id}`, role: "tab", onclick: () => show(id) }, name, el("small", { className: cost === "free" ? "free" : "paid", textContent: cost })));
-}
-let startTab = "cast";
-try { startTab = localStorage.getItem("tab") || "cast"; } catch {}
-show(TABS.some(([id]) => id === startTab) ? startTab : "cast");
-
-// ---- actions
-const actions = {
-  async createCharacter() {
-    const image = await upload($("c-image"));
-    const r = await api("character", { name: val("c-name"), describe: val("c-describe") || undefined, image, personality: val("c-personality") || undefined, voice: val("c-voice") || undefined });
-    say("cast-msg", `Queued (job ${r.job_id}). Use it in scenes as ${r.reference}.`, "ok");
-  },
-  async editCharacter() {
-    const r = await api("character_edit", { name: val("e-name"), look: val("e-look") || undefined });
-    say("edit-msg", `Queued (job ${r.job_id}).`, "ok");
-  },
-  async loadCast() {
-    const { characters } = await api("characters");
-    $("cast-names").replaceChildren(...characters.map((c) => el("option", { value: c.name })));
-    say("edit-msg", characters.length ? characters.map((c) => `${c.name}${c.look ? ` — ${c.look}` : ""}`).join("\n") : "No characters in this Flow project yet.");
-  },
-  async makeFrames() {
-    const style = val("f-style");
-    const lines = val("f-prompts").split("\n").map((l) => l.trim()).filter(Boolean);
-    if (!lines.length) throw new Error("Write at least one still.");
-    const refs = asRefs(val("f-refs"));
-    const r = await api("generate", { project: project(), scenes: lines.map((l) => ({ prompt: style ? `${l}. ${style}` : l, type: "image", aspect_ratio: $("f-aspect").value, reference_images: refs.length ? refs : undefined, max_credits: 0 })) });
-    say("frames-msg", `${r.queued.length} still(s) queued. They are skipped if Flow asks for any credits.`, "ok");
-  },
-  async makeShot() {
-    const refs = asRefs(val("s-refs"));
-    const scene = {
-      prompt: val("s-prompt"), type: "video", aspect_ratio: $("s-aspect").value, variants: Number($("s-variants").value),
-      model: val("s-model") || undefined, technique: $("s-technique").value || undefined,
-      duration: $("s-duration").value ? Number($("s-duration").value) : undefined, resolution: $("s-resolution").value || undefined,
-      first_frame: val("s-first") || undefined, last_frame: val("s-last") || undefined, chain_from: val("s-chain") || undefined,
-      reference_images: refs.length ? refs : undefined, max_credits: Number($("s-max").value), download_quality: $("s-upscale").value,
-      economy: $("s-economy").value || undefined,
-    };
-    const r = await api("generate", { project: project(), scenes: [scene] });
-    say("shots-msg", `Queued as ${r.queued[0].file} (job ${r.queued[0].job_id}), limit ${r.queued[0].limit} credits.`, "ok");
-  },
-  async narrate() {
-    say("voice-msg", "Recording…");
-    const r = await api("narrate", { text: val("v-text"), engine: $("v-engine").value, voice: $("v-voice").value || undefined, style: val("v-style") || undefined, project: project(), file_name: val("v-file") || "narration" });
-    say("voice-msg", `Saved ${r.output}\n${r.duration.toFixed(1)} s with ${r.voice}. The film needs at least this much footage.`, "ok");
-    $("k-voice").value = r.output;
-    refreshOutputs();
-  },
-  async saveKey() {
-    const r = await api("set_key", { key: val("v-key") });
-    $("v-key").value = "";
-    say("key-msg", `Key ending …${r.ending} accepted by Google and saved.`, "ok");
-    loadVoices();
-  },
-  async restyle() {
-    if (!confirm("Flow shows no price for a restyle before it runs, and it has cost more than a new clip. Spend the credits?")) return;
-    const r = await api("restyle", { asset: val("r-asset"), prompt: val("r-prompt"), project: project(), confirmed: true });
-    say("restyle-msg", `Queued (job ${r.job_id}). The credits spent are shown when it finishes.`, "ok");
-  },
-  async cutFilm() {
-    say("cut-msg", "Cutting…");
-    const music = (await upload($("k-music-file"))) || val("k-music") || undefined;
-    const clips = val("k-clips").split("\n").map((l) => l.trim()).filter(Boolean);
-    const r = await api("cut", { project: project(), clips: clips.length ? clips : undefined, voiceover: val("k-voice") || undefined, music, music_volume: Number($("k-musicvol").value), clip_volume: Number($("k-clipvol").value), hold_last_frame: $("k-hold").checked, output_name: val("k-name") || "film" });
-    say("cut-msg", `Saved ${r.output}\n${r.clips.length} clip(s), ${r.duration} s.${r.note ? `\n${r.note}` : ""}`, "ok");
-    refreshOutputs();
-  },
-  async loadLibrary() {
-    say("library-msg", "Reading the Flow project…");
-    const { assets } = await api("assets");
-    say("library-msg", assets.length ? `${assets.length} item(s).` : "The Flow project is empty.");
-    $("library").replaceChildren(...assets.map((a) => el("tr", {},
-      el("td", { textContent: a.kind }), el("td", { textContent: a.name }),
-      el("td", { className: "acts" },
-        el("button", { className: "small", textContent: "Download", onclick: () => guard("library-msg", async () => { const r = await api("download", { name: a.name, project: project() }); say("library-msg", `Download queued (job ${r.job_id}).`, "ok"); }) }),
-        " ",
-        a.kind === "video" ? el("button", { className: "small", textContent: "Restyle", onclick: () => { $("r-asset").value = a.name; show("restyle"); } }) : "",
-        " ",
-        el("button", { className: "small danger", textContent: "Flow's Trash", onclick: () => guard("library-msg", async () => { if (!confirm(`Move "${a.name}" to Flow's Trash? It can be restored from Trash in Flow. Files on this computer are not touched.`)) return; await api("trash", { name: a.name, confirmed: true }); actions.loadLibrary(); }) }),
-      ))));
-  },
-  async planMotion() {
-    say("motion-plan-msg", "Analyzing video and extracting poses…");
-    const videoFile = await upload($("m-video-file"));
-    if (videoFile) $("m-video").value = videoFile;
-    const v = val("m-video");
-    if (!v) throw new Error("Please specify or upload a reference video.");
-    const seg = Number($("m-seg").value) || 3;
-    const r = await api("motion_plan", { project: project(), video: v, segment_seconds: seg });
-    renderMotionPlan(r);
-    say("motion-plan-msg", `Plan ready: ${r.duration.toFixed(1)}s video split into ${r.segments.length} segment(s). Shape: ${r.aspect_ratio}.${r.cuts?.length ? `\nWarning: ${r.cuts.length} scene cut(s) detected.` : ""}`, "ok");
-  },
-  async generateMotionStills() {
-    say("motion-stills-msg", "Preparing pose scenes…");
-    const charFile = await upload($("m-character-file"));
-    if (charFile) $("m-character").value = charFile;
-    const char = val("m-character");
-    if (!char) throw new Error("Select a character from Cast or upload a character reference image.");
-    const info = await api("motion_info", { project: project() });
-    if (!info.has_plan) throw new Error("No motion plan found. Run '1. Extract poses & plan' first.");
-    const plan = info.plan;
-    const promptExtra = val("m-prompt");
-    const charRef = asRefs(char)[0] || char;
-    const poses = plan.poses || (plan.segments ? plan.segments.map((s) => s.pose_start).concat(plan.segments[plan.segments.length - 1].pose_end) : []);
-    const uniquePoses = [...new Set(poses)];
-    const scenes = uniquePoses.map((posePath) => ({
-      prompt: `${char} in the exact physical pose shown in the reference image. ${promptExtra}`.trim(),
-      type: "image",
-      aspect_ratio: plan.aspect_ratio || "16:9",
-      reference_images: [charRef, posePath],
-      max_credits: 0,
-    }));
-    const r = await api("generate", { project: project(), scenes });
-    say("motion-stills-msg", `${r.queued.length} pose still(s) queued in Flow (Free). Verify them in the Gallery before generating video clips.`, "ok");
-  },
-  async generateMotionClips() {
-    say("motion-clips-msg", "Preparing motion interpolation clips…");
-    const info = await api("motion_info", { project: project() });
-    if (!info.has_plan) throw new Error("No motion plan found. Run '1. Extract poses & plan' first.");
-    const plan = info.plan;
-    const promptExtra = val("m-prompt");
-    const maxCr = Number($("m-maxcredits").value) || 15;
-    const model = val("m-model") || undefined;
-    const data = await api("outputs");
-    const name = project().replace(/[^\w.-]+/g, "_");
-    const pFiles = data.projects.find((p) => p.project === name)?.files ?? [];
-    const stills = pFiles.filter((f) => f.kind === "image" && !f.path.includes("/motion/pose-"));
-    if (stills.length < plan.segments.length + 1) {
-      if (!confirm(`Found ${stills.length} still(s) in this project, but plan has ${plan.segments.length} segments (${plan.segments.length + 1} poses needed). Proceed anyway?`)) return;
-    }
-    const scenes = plan.segments.map((seg, i) => ({
-      prompt: `Continuous natural movement connecting start frame to end frame. ${promptExtra}`.trim(),
-      type: "video",
-      aspect_ratio: plan.aspect_ratio || "16:9",
-      duration: seg.clip_duration || 4,
-      first_frame: stills[i]?.path,
-      last_frame: stills[i + 1]?.path,
-      max_credits: maxCr,
-      model,
-      economy: $("m-economy").value || undefined,
-    }));
-    const r = await api("generate", { project: project(), scenes });
-    say("motion-clips-msg", `${r.queued.length} clip(s) queued in Flow. Prices will be checked against ${maxCr} cr limit before each clip.`, "ok");
-  },
-  async transferArgs() {
-    const videoFile = await upload($("m-video-file"));
-    if (videoFile) $("m-video").value = videoFile;
-    const charFile = await upload($("m-character-file"));
-    if (charFile) $("m-character").value = charFile;
-    if (!val("m-video")) throw new Error("Choose a reference video in step 1.");
-    if (!/\.(jpe?g|png)$/i.test(val("m-character"))) throw new Error("Choose a JPG or PNG character image in step 2.");
-    return { project: project(), video: val("m-video"), character_image: val("m-character"), model: $("k-model").value, resolution: $("k-res").value, orientation: $("k-orient").value, prompt: val("m-prompt") || undefined, max_usd: Number($("k-max").value) };
-  },
-  async quoteTransfer() {
-    const r = await api("motion_transfer", { ...(await actions.transferArgs()), quote_only: true });
-    const bal = typeof r.balance === "object" ? `Balance $${r.balance.usd} (${r.balance.credits} kie credits).` : "No kie.ai key saved yet.";
-    say("transfer-msg", `${r.seconds} s at ${r.resolution} on ${r.model}: about $${r.estimate_usd} (${r.estimate_kie_credits} kie credits). ${bal}`, "ok");
-  },
-  async runTransfer() {
-    const args = await actions.transferArgs();
-    const q = await api("motion_transfer", { ...args, quote_only: true });
-    if (!confirm(`Spend about $${q.estimate_usd} of your kie.ai balance on this ${q.seconds} s motion transfer?`)) return;
-    const r = await api("motion_transfer", { ...args, confirmed: true });
-    say("transfer-msg", `Started as ${r.file} (job ${r.job_id}). It takes a few minutes and appears in the Library when done.`, "ok");
-  },
-  async saveKieKey() {
-    const r = await api("set_kie_key", { key: val("k-key") });
-    $("k-key").value = "";
-    say("kie-key-msg", `Key ending …${r.ending} accepted by kie.ai and saved. Balance $${r.balance.usd}.`, "ok");
-  },
-  addBoardScene() {
-    const shown = [...document.querySelectorAll("#b-scenes .board-scene")].map((n) => Number(n.querySelector(".b-num").value) || 0);
-    $("b-scenes").append(boardSceneCard({ number: Math.max(0, ...shown) + 1, prompt: "" }));
-  },
-  async loadBoard() {
-    const b = await api("storyboard", { project: project() });
-    fillBoard(b.exists === false ? { scenes: [] } : b);
-    say("board-msg", b.exists === false ? "No storyboard for this film yet. Fill it in and save." : `${b.progress}.`, "ok");
-  },
-  async saveBoard() {
-    const b = await api("storyboard", { project: project(), storyboard: readBoardForm() });
-    fillBoard(b);
-    say("board-msg", `Saved to ${b.path}. ${b.progress}.`, "ok");
-  },
-  async resumeBoard() {
-    const saved = await api("storyboard", { project: project(), storyboard: readBoardForm() });
-    fillBoard(saved);
-    if (!saved.scenes.length) return say("board-msg", "Belum ada scene. Klik '+ Add scene' terlebih dahulu.", "bad");
-    const pending = saved.scenes.filter((s) => !s.done);
-    if (!pending.length) return say("board-msg", "Every scene already has a clip.", "ok");
-    const limit = pending.reduce((sum, s) => sum + (s.max_credits ?? 25), 0);
-    if (!confirm(`Make ${pending.length} scene(s) (${pending.map((s) => s.number).join(", ")}) on the account signed in to Flow now? Each is skipped if Flow's price is over its limit; at most ${limit} credits in all.`)) return;
-    const r = await api("resume", { project: project() });
-    say("board-msg", `Queued: ${r.queued.map((q) => q.file).join(", ")}. Watch Progress on the right.`, "ok");
-  },
-  async joinMotion() {
-    say("motion-join-msg", "Retiming and joining clips…");
-    const info = await api("motion_info", { project: project() });
-    if (!info.has_plan) throw new Error("No motion plan found.");
-    const plan = info.plan;
-    const data = await api("outputs");
-    const name = project().replace(/[^\w.-]+/g, "_");
-    const pFiles = data.projects.find((p) => p.project === name)?.files ?? [];
-    const clips = pFiles.filter((f) => f.kind === "video" && !f.path.includes("/motion/") && !f.name.startsWith(val("m-name") || "motion")).map((f) => f.path);
-    if (clips.length < plan.segments.length) {
-      if (!confirm(`The plan has ${plan.segments.length} segments, but only ${clips.length} clip(s) were found. Try to join anyway?`)) return;
-    }
-    const r = await api("motion_join", {
-      project: project(),
-      clips: clips.slice(0, plan.segments.length),
-      source_audio: $("m-audio").checked,
-      output_name: val("m-name") || "motion",
-    });
-    say("motion-join-msg", `Joined video saved: ${r.output} (${r.duration} s)${r.source_audio ? " with source audio" : ""}.`, "ok");
-    renderMotionResult(r.output);
-    refreshOutputs(true);
-  },
-};
-
-function renderMotionPlan(plan) {
-  const container = $("motion-plan-view");
-  if (!container) return;
-  const poses = plan.poses || (plan.segments ? plan.segments.map((s) => s.pose_start).concat(plan.segments[plan.segments.length - 1].pose_end) : []);
-  const strip = el("div", { className: "filmstrip" });
-  poses.forEach((p, i) => {
-    const time = (i * (plan.duration / Math.max(1, poses.length - 1))).toFixed(1);
-    strip.append(el("div", { className: "pose-card" },
-      el("img", { src: media(p), alt: `Pose ${i + 1}`, loading: "lazy" }),
-      el("div", { textContent: `Pose ${i + 1} (${time}s)` })
-    ));
-  });
-  container.replaceChildren(
-    el("div", { className: "hint", textContent: `${plan.segments?.length || 0} segments | Shape: ${plan.aspect_ratio || "16:9"} | Audio: ${plan.source_has_audio ? "Yes" : "No"}` }),
-    strip
-  );
-}
-
-function renderMotionResult(videoPath) {
-  const container = $("motion-result-view");
-  if (!container) return;
-  container.replaceChildren(
-    el("video", { src: media(videoPath), controls: true, autoplay: true, style: "width:100%;border-radius:8px;margin-top:8px" })
-  );
-}
-
-async function loadMotionPlan() {
-  try {
-    const info = await api("motion_info", { project: project() });
-    if (info.has_plan) renderMotionPlan(info.plan);
-    else if ($("motion-plan-view")) $("motion-plan-view").innerHTML = "";
-  } catch {}
-}
-
-async function guard(msgId, fn, button) {
-  if (button) button.disabled = true;
-  try { await fn(); } catch (err) { say(msgId, err.message, "bad"); } finally { if (button) button.disabled = false; }
-}
-for (const button of document.querySelectorAll("[data-run]")) {
-  button.onclick = () => guard((nextMsg(button) || button.closest("section").querySelector(".msg")).id, actions[button.dataset.run], button);
-}
-function nextMsg(button) { let n = button.nextElementSibling; while (n && !n.classList.contains("msg")) n = n.nextElementSibling; return n; }
-
-// ---- status, jobs, gallery
-async function checkFlow() {
-  $("session").textContent = "checking Flow…"; $("session").className = "pill";
-  try {
-    const s = await api("status");
-    const ok = s.signedIn && s.inProject;
-    $("session").textContent = ok ? "Flow connected" : s.hint || "Flow not ready";
-    $("session").className = `pill ${ok ? "ok" : "bad"}`;
-    $("plan").hidden = !s.plan; $("plan").textContent = s.plan || "";
-    $("account").hidden = !s.account; $("account").textContent = s.account || "";
-    $("credits").textContent = s.credits_remaining ?? s.credits_last_seen ?? "–";
-    $("root").textContent = s.output_dir;
-    $("key-state").textContent = s.narration.google_key_saved ? "A key is saved. Paste a new one to replace it." : "No key saved yet.";
-  } catch (err) { $("session").textContent = err.message; $("session").className = "pill bad"; }
-}
-$("refresh").onclick = checkFlow;
-$("switch-account").onclick = () => guard("board-msg", async () => {
-  if (!confirm("Open Google's account page in the Flow window? Choose or add the other account there, then press Check Flow.")) return;
-  await api("account", { switch: true });
-  say("board-msg", "Google's account page is open in the Flow window. Pick the account, then press Check Flow. Resume production carries the film on there.", "ok");
-}, $("switch-account"));
-
-// ---- storyboard form
-function boardSceneCard(s) {
-  const field = (cls, label, value, tag = "input", extra = {}) => {
-    const input = el(tag, { className: cls, value: value ?? "", ...extra });
-    return el("div", {}, el("label", { textContent: label }), input);
-  };
-  const economy = el("select", { className: "b-economy" }, ...[["", "Flow's current model"], ["lite", "Veo 3.1 Lite 720p (10)"], ["draft", "Omni Flash 360p (8)"]].map(([v, t]) => el("option", { value: v, textContent: t, selected: String(s.economy === true ? "draft" : s.economy ?? "") === v })));
-  const state = el("span", { className: `state ${s.done ? "done" : ""}`, textContent: s.done ? "clip done" : s.number && s.clip === undefined && s.done === false ? "to make" : "" });
-  const card = el("div", { className: "board-scene" },
-    el("div", { className: "top" }, el("b", { textContent: "Scene" }), el("input", { className: "b-num", type: "number", min: 1, value: s.number }), state,
-      el("button", { className: "small danger", textContent: "Remove", type: "button", onclick: () => card.remove() })),
-    field("b-prompt", "Video prompt (or fill the three below)", s.prompt, "textarea"),
-    el("div", { className: "row" }, field("b-visual", "Visual", s.visual), field("b-motion", "Motion", s.motion), field("b-audio", "Audio", s.audio)),
-    el("div", { className: "row" }, field("b-title-s", "Shot title", s.title), field("b-assets", "Linked assets: cast, locations, props (comma)", (s.assets ?? []).join(", "))),
-    el("div", { className: "row" }, field("b-frame", "Opening still (file)", s.frame ?? (s.frame_file ? s.frame_file.split("/").pop() : "")), field("b-voice", "Voice file", s.voice)),
-    field("b-frame-prompt", "Or draw the still from (free)", s.frame_prompt),
-    el("div", { className: "row" }, field("b-refs", "Cast to keep on-model (comma)", (s.references ?? []).join(", ")), field("b-line", "Spoken line", s.line)),
-    el("div", { className: "row" }, el("div", {}, el("label", { textContent: "Model" }), economy), field("b-max", "Credit limit", s.max_credits ?? 25, "input", { type: "number", min: 0 })),
-  );
-  card.dataset.extra = JSON.stringify({ last_frame: s.last_frame, notes: s.notes, model: s.model, resolution: s.resolution, duration: s.duration });
-  return card;
-}
-// Fields the form has no box for (a character's physical/clothing/backstory/voice, a location's time of day) are kept
-// from the last load, matched by name, so saving from the panel never drops them.
-let boardCast = [], boardLocations = [], boardProps = [];
-function fillBoard(b) {
-  $("b-title").value = b.title ?? ""; $("b-aspect").value = b.aspect_ratio ?? "16:9";
-  $("b-style").value = b.style ?? ""; $("b-script").value = b.script ?? ""; $("b-preset").value = b.style_preset ?? "";
-  boardCast = b.cast ?? [];
-  $("b-cast").value = boardCast.map((c) => [c.name, c.image ?? "", c.look ?? ""].join(" | ")).join("\n");
-  const lines = (list) => (list ?? []).map((a) => [a.name, a.image ?? "", a.description ?? ""].join(" | ")).join("\n");
-  boardLocations = b.locations ?? []; boardProps = b.props ?? [];
-  $("b-locations").value = lines(boardLocations); $("b-props").value = lines(boardProps);
-  $("b-scenes").replaceChildren(...(b.scenes ?? []).map(boardSceneCard));
-}
-function readBoardForm() {
-  const opt = (v) => (v && v.trim() ? v.trim() : undefined);
-  const keep = (list, name) => list.find((a) => a.name.toLowerCase() === name.toLowerCase()) ?? {};
-  const rows = (id) => $(id).value.split("\n").map((l) => l.split("|").map((p) => p.trim())).filter(([n]) => n);
-  const cast = rows("b-cast").map(([name, image, look]) => ({ ...keep(boardCast, name), name, image: opt(image), look: opt(look) }));
-  const locations = rows("b-locations").map(([name, image, description]) => ({ ...keep(boardLocations, name), name, image: opt(image), description: opt(description) }));
-  const props = rows("b-props").map(([name, image, description]) => ({ ...keep(boardProps, name), name, image: opt(image), description: opt(description) }));
-  const scenes = [...document.querySelectorAll("#b-scenes .board-scene")].map((c) => {
-    const q = (cls) => c.querySelector(`.${cls}`).value;
-    const extra = JSON.parse(c.dataset.extra || "{}");
-    const refs = q("b-refs").split(",").map((r) => r.trim()).filter(Boolean);
-    const assets = q("b-assets").split(",").map((r) => r.trim()).filter(Boolean);
-    return {
-      ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined && v !== null)),
-      number: Number(q("b-num")), prompt: opt(q("b-prompt")), visual: opt(q("b-visual")), motion: opt(q("b-motion")), audio: opt(q("b-audio")),
-      title: opt(q("b-title-s")), assets: assets.length ? assets : undefined, frame: opt(q("b-frame")), frame_prompt: opt(q("b-frame-prompt")),
-      voice: opt(q("b-voice")), line: opt(q("b-line")), references: refs.length ? refs : undefined,
-      economy: opt(q("b-economy")), max_credits: q("b-max") === "" ? undefined : Number(q("b-max")),
-    };
-  });
-  for (const s of scenes) if (!s.prompt && !s.visual) throw new Error(`Scene ${s.number} has no video prompt or visual description.`);
-  return { title: opt($("b-title").value), aspect_ratio: $("b-aspect").value, style: opt($("b-style").value), style_preset: opt($("b-preset").value), script: opt($("b-script").value), cast, locations, props, scenes };
-}
-
-const useButtons = {
-  image: [["Start", "s-first", "shots"], ["End", "s-last", "shots"], ["Character", "m-character", "motion"]],
-  video: [["Continue", "s-chain", "shots"], ["Add to cut", "k-clips", "cut"], ["Motion Ref", "m-video", "motion"]],
-  audio: [["Narration", "k-voice", "cut"], ["Music", "k-music", "cut"]],
-};
-function card(file) {
-  const view = file.kind === "image" ? el("img", { src: media(file.path), alt: file.name, loading: "lazy" })
-    : file.kind === "video" ? el("video", { src: media(file.path), controls: true, preload: "metadata" }) : "";
-  const acts = el("div", { className: "acts" }, ...useButtons[file.kind].map(([label, field, tab]) => el("button", { className: "small", textContent: label, onclick: () => {
-    const f = $(field);
-    f.value = f.tagName === "TEXTAREA" && f.value.trim() ? `${f.value.trim()}\n${file.path}` : file.path;
-    show(tab);
-  } })), el("button", { className: "small danger", textContent: "Trash", onclick: async () => {
-    if (!confirm(`Move ${file.name} to this computer's Trash? It can be restored from there. Flow's copy is not touched.`)) return;
-    try { await api("discard", { path: file.path }); refreshOutputs(true); } catch (err) { alert(err.message); }
-  } }));
-  return el("div", { className: "card" }, view, el("div", { className: "meta" },
-    el("div", { className: "name", textContent: `${file.name}${file.duration ? ` · ${file.duration.toFixed(1)} s` : ""}` }),
-    file.kind === "audio" ? el("audio", { src: media(file.path), controls: true, preload: "none" }) : "", acts));
-}
-
-let galleryKey = "", lastOpen = 0;
-async function refreshOutputs(force) {
-  let data;
-  try { data = await api("outputs"); } catch { return; }
-  $("projects").replaceChildren(...data.projects.map((p) => el("option", { value: p.project })));
-  const jobs = data.jobs.slice().reverse();
-  $("jobs").replaceChildren(...(jobs.length ? jobs.map((j) => el("div", { className: "job" },
-    el("span", { className: `state ${j.status}`, textContent: j.status }),
-    el("span", { textContent: j.label }),
-    el("span", { className: "hint", textContent: j.credits !== undefined ? `${j.credits} cr` : "" }),
-    j.error ? el("div", { className: "detail bad", textContent: j.error }) : (j.progress || j.note) ? el("div", { className: "detail", textContent: [j.progress, j.note].filter(Boolean).join(" · ") }) : "",
-    j.status === "failed" ? el("div", { className: "detail" }, el("button", { className: "small", textContent: "Retry", onclick: () => api("retry", { job_ids: [j.id] }) })) :
-    j.status === "queued" ? el("div", { className: "detail" }, el("button", { className: "small", textContent: "Cancel", onclick: () => api("cancel", { job_id: j.id }) })) : "",
-  )) : [el("div", { className: "empty", textContent: "Nothing queued." })]));
-  const open = data.jobs.filter((j) => j.status === "queued" || j.status === "running").length;
-  $("queue").hidden = !open; $("queue").textContent = `${open} in progress`;
-  if (lastOpen && !open) checkFlow();
-  lastOpen = open;
-
-  const name = project().replace(/[^\w.-]+/g, "_");
-  const files = [...(data.projects.find((p) => p.project === name)?.files ?? []), ...(data.projects.find((p) => p.project === "_cast")?.files ?? [])];
-  const key = JSON.stringify(files.map((f) => [f.path, f.modified]));
-  if (key === galleryKey && !force) return;
-  galleryKey = key;
-  $("gallery").replaceChildren(...(files.length ? files.map(card) : [el("div", { className: "empty", textContent: "Nothing saved for this film yet." })]));
-}
-$("project").oninput = () => { refreshOutputs(true); loadMotionPlan(); };
-
-async function loadVoices() {
-  try {
-    const v = await api("voices");
-    const list = $("v-engine").value === "google" ? v.google.voices : v.local;
-    $("v-voice").replaceChildren(...list.map((x) => el("option", { value: x.name, textContent: `${x.name} — ${x.description}`, selected: x.name === "Charon" })));
-    $("key-state").textContent = v.google.ready ? "A key is saved. Paste a new one to replace it." : "No key saved yet.";
-  } catch {}
-}
-$("v-engine").onchange = loadVoices;
-
-(async () => {
-  try {
-    const { techniques } = await api("techniques");
-    for (const t of techniques.filter((t) => t.category !== "image")) $("s-technique").append(el("option", { value: t.id, textContent: `${t.name}${t.needs ? ` (needs ${t.needs})` : ""}` }));
-  } catch {}
-  loadVoices();
-  loadMotionPlan();
-  refreshOutputs();
-  checkFlow();
-  setInterval(refreshOutputs, 3000);
-})();
-</script>
+  <script src="/studio/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,653 @@
+/* AI Video Studio — Frontend Controller (Zero external dependencies, strictly escaped DOM rendering) */
+(() => {
+  const TOKEN = document.body.dataset.studioToken || "";
+  const state = {
+    currentView: "home",
+    projects: [],
+    activeProjectId: null,
+    board: null,
+    selectedShotId: null,
+    planningMode: "full_ai",
+    activeStoryTab: "cerita",
+    latestBrief: null,
+    latestProposal: null,
+    pendingRenderPlan: null,
+    pendingFlowAgentRun: null
+  };
+
+  function el(tag, attrs = {}, children = []) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null) continue;
+      if (k === "className") node.className = v;
+      else if (k === "textContent") node.textContent = String(v);
+      else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+      else node.setAttribute(k, String(v));
+    }
+    for (const child of Array.isArray(children) ? children : [children]) {
+      if (child === null || child === undefined) continue;
+      node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+    }
+    return node;
+  }
+
+  function clearNode(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function announce(msg) {
+    const live = document.getElementById("live-status");
+    if (live) live.textContent = msg;
+  }
+
+  function showError(msg) {
+    const box = document.getElementById("alert-status");
+    if (!box) return;
+    clearNode(box);
+    box.appendChild(el("span", { textContent: msg }));
+    box.appendChild(el("button", { type: "button", className: "btn", textContent: "Tutup", onClick: () => { box.hidden = true; } }));
+    box.hidden = false;
+  }
+
+  async function api(path, { method = "GET", body = undefined, headers = {} } = {}) {
+    const res = await fetch(path, {
+      method,
+      headers: {
+        "x-flow-token": TOKEN,
+        "x-studio-ui": "1",
+        ...(body !== undefined ? { "content-type": "application/json" } : {}),
+        ...headers
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data?.error?.message || data?.error || `HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  function switchView(viewName) {
+    state.currentView = viewName;
+    document.querySelectorAll(".view-panel").forEach((sec) => {
+      sec.hidden = sec.id !== `view-${viewName}`;
+    });
+    document.querySelectorAll("[data-view]").forEach((btn) => {
+      if (btn.dataset.view === viewName) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
+    });
+    if (viewName === "board" && state.activeProjectId) loadBoard();
+    if (viewName === "characters" && state.activeProjectId) loadCharactersAndAssets();
+    if (viewName === "queue") loadQueue();
+    if (viewName === "credits" && state.activeProjectId) loadLedger();
+    if (viewName === "settings") loadSettings();
+  }
+
+  async function refreshHealthAndProjects() {
+    try {
+      const [health, projData, accData] = await Promise.all([
+        fetch("/api/v1/health").then((r) => r.json()),
+        api("/api/v1/projects"),
+        api("/api/v1/accounts")
+      ]);
+      const modeBadge = document.getElementById("mode-badge");
+      modeBadge.textContent = health.mode === "mock" ? "MOCK · Offline Aman" : "LIVE · Terverifikasi";
+      modeBadge.className = `badge ${health.mode === "mock" ? "badge-mock" : "badge-live"}`;
+
+      const acc = accData.accounts?.[0];
+      if (acc) {
+        document.getElementById("account-badge").textContent = `Akun: ${acc.alias}`;
+        document.getElementById("credits-badge").textContent = `Kredit: ${acc.balance_credits ?? "--"} (${acc.state})`;
+        const incBanner = document.getElementById("incident-banner");
+        incBanner.hidden = !acc.block_status?.blocked;
+      }
+
+      state.projects = projData.projects || [];
+      renderProjects();
+      if (!state.activeProjectId && state.projects.length > 0) {
+        state.activeProjectId = state.projects[0].id;
+      }
+      renderProjectSwitcher();
+    } catch (err) {
+      showError(`Gagal memuat status studio: ${err.message}`);
+    }
+  }
+
+  function renderProjectSwitcher() {
+    const sel = document.getElementById("project-switcher");
+    clearNode(sel);
+    if (state.projects.length === 0) {
+      sel.appendChild(el("option", { value: "", textContent: "Belum ada proyek" }));
+      return;
+    }
+    for (const p of state.projects) {
+      const opt = el("option", { value: p.id, textContent: `${p.title} (${p.aspect})` });
+      if (p.id === state.activeProjectId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+
+  function renderProjects() {
+    const list = document.getElementById("project-list");
+    document.getElementById("project-count").textContent = `${state.projects.length} proyek`;
+    clearNode(list);
+    if (state.projects.length === 0) {
+      list.appendChild(el("p", { className: "muted", textContent: "Belum ada proyek. Klik 'Buat Proyek Demo Mock' untuk memulai dalam 1 langkah." }));
+      return;
+    }
+    for (const p of state.projects) {
+      list.appendChild(
+        el("div", { className: "card" }, [
+          el("div", { className: "card-header", style: "margin-bottom:0;" }, [
+            el("div", {}, [
+              el("strong", { textContent: p.title }),
+              el("div", { className: "muted tabular", textContent: `${p.aspect} · target ${Math.round((p.target_ms || 0) / 1000)}d · revisi v${p.version}` })
+            ]),
+            el("div", { className: "row-actions" }, [
+              el("button", {
+                type: "button",
+                className: "btn btn-primary",
+                textContent: "Buka Storyboard",
+                onClick: () => { state.activeProjectId = p.id; renderProjectSwitcher(); switchView("board"); }
+              }),
+              el("button", {
+                type: "button",
+                className: "btn",
+                textContent: "AI Story Studio",
+                onClick: () => { state.activeProjectId = p.id; renderProjectSwitcher(); switchView("story"); }
+              })
+            ])
+          ])
+        ])
+      );
+    }
+  }
+
+  async function createDemoMockProject() {
+    try {
+      announce("Membuat proyek demo mock (4 shot)...");
+      const created = await api("/api/v1/projects", {
+        method: "POST",
+        body: { title: "Demo Lingkungan Bersih (Mock)", aspect: "16:9", target_ms: 31000, budget_credits: 100 }
+      });
+      state.activeProjectId = created.project.id;
+      const briefRes = await api(`/api/v1/projects/${state.activeProjectId}/story-briefs`, {
+        method: "POST",
+        body: {
+          schema_version: 1,
+          title: "Lingkungan Bersih",
+          prompt: "Buat iklan layanan masyarakat pendek tentang siswa yang membersihkan sampah di teras dan mengajak menjaga kebersihan.",
+          aspect: "16:9",
+          target_duration_ms: 31000,
+          language: "id-ID"
+        }
+      });
+      state.latestBrief = briefRes.brief;
+      const runRes = await api(`/api/v1/projects/${state.activeProjectId}/creative-runs/prepare`, {
+        method: "POST",
+        body: { brief_id: briefRes.brief.id, provider: "mock", model: "mock-story-v1", execute_now: true }
+      });
+      state.latestProposal = runRes.proposal;
+      await api(`/api/v1/story-proposals/${runRes.proposal.id}/apply`, {
+        method: "POST",
+        headers: { "idempotency-key": `demo-apply-${runRes.proposal.id}` },
+        body: { expected_project_version: created.project.version, plan_hash: runRes.proposal.plan_hash, mode: "append" }
+      });
+      await refreshHealthAndProjects();
+      switchView("board");
+      announce("Proyek Demo Mock siap dengan 4 shot (0 kredit terpakai).");
+    } catch (err) {
+      showError(`Gagal membuat demo mock: ${err.message}`);
+    }
+  }
+
+  function renderProposalTabs() {
+    const box = document.getElementById("proposal-tab-content");
+    const badge = document.getElementById("proposal-rev-badge");
+    const btnApply = document.getElementById("btn-apply-proposal");
+    const btnRefine = document.getElementById("btn-refine-section");
+    clearNode(box);
+
+    if (!state.latestProposal) {
+      badge.textContent = "Belum ada proposal";
+      btnApply.disabled = true;
+      btnRefine.disabled = true;
+      box.appendChild(el("p", { className: "muted", textContent: "Buat atau impor proposal untuk meninjau 5 tab cerita." }));
+      return;
+    }
+
+    const plan = JSON.parse(state.latestProposal.plan_json);
+    badge.textContent = `Rev #${state.latestProposal.revision} · ${state.latestProposal.origin} · ${state.latestProposal.status === "valid" ? "Proposal Siap" : "Perlu Perbaikan"}`;
+    btnApply.disabled = state.latestProposal.status !== "valid";
+    btnRefine.disabled = false;
+
+    if (state.activeStoryTab === "cerita") {
+      box.appendChild(el("h4", { textContent: plan.title }));
+      box.appendChild(el("p", { textContent: plan.synopsis }));
+      const ul = el("ul", {}, (plan.story_beats || []).map((b) => el("li", { textContent: b })));
+      box.appendChild(ul);
+      box.appendChild(el("p", { className: "muted", textContent: `Naskah: ${plan.script}` }));
+    } else if (state.activeStoryTab === "karakter") {
+      for (const c of plan.characters || []) {
+        box.appendChild(
+          el("div", { className: "card" }, [
+            el("strong", { textContent: `${c.name} (${c.id})` }),
+            el("span", { className: "badge", style: "margin-left:8px;", textContent: "Placeholder · Belum digenerate" }),
+            el("p", { className: "muted", textContent: `${c.appearance} · ${c.wardrobe}` }),
+            el("p", { className: "muted", textContent: `Prompt sheet: ${c.character_sheet_prompt}` })
+          ])
+        );
+      }
+    } else if (state.activeStoryTab === "set") {
+      for (const e of plan.environments || []) {
+        box.appendChild(
+          el("div", { className: "card" }, [
+            el("strong", { textContent: `${e.name} (${e.id})` }),
+            el("span", { className: "badge", style: "margin-left:8px;", textContent: "Placeholder Set" }),
+            el("p", { className: "muted", textContent: `${e.description} · Pencahayaan: ${e.lighting}` }),
+            el("p", { className: "muted", textContent: `Prompt set: ${e.image_prompt}` })
+          ])
+        );
+      }
+    } else if (state.activeStoryTab === "storyboard") {
+      for (const sc of plan.scenes || []) {
+        box.appendChild(el("h4", { textContent: `Adegan ${sc.ordinal + 1}: ${sc.title}` }));
+        const grid = el("div", { className: "shot-grid" });
+        for (const sh of sc.shots || []) {
+          grid.appendChild(
+            el("div", { className: "shot-card" }, [
+              el("strong", { textContent: `${sh.ordinal + 1}. ${sh.title}` }),
+              el("span", { className: `badge tabular ${sh.mode_suggestion === "native_extend" ? "badge-mode-extend" : sh.mode_suggestion === "frame_chain" ? "badge-mode-chain" : ""}`, textContent: `${sh.mode_suggestion} · ${(sh.duration_ms / 1000).toFixed(1)}d` }),
+              el("p", { className: "muted", textContent: sh.action })
+            ])
+          );
+        }
+        box.appendChild(grid);
+      }
+    } else {
+      for (const w of plan.warnings || []) {
+        box.appendChild(el("div", { className: "banner banner-warning", textContent: `Peringatan: ${w}` }));
+      }
+      box.appendChild(el("p", { className: "muted", textContent: "Estimasi kredit belum diketahui sampai kuota render disiapkan secara terpisah." }));
+    }
+  }
+
+  async function loadBoard() {
+    if (!state.activeProjectId) return;
+    try {
+      state.board = await api(`/api/v1/projects/${state.activeProjectId}/board`);
+      renderBoard();
+    } catch (err) {
+      showError(`Gagal memuat storyboard: ${err.message}`);
+    }
+  }
+
+  function renderBoard() {
+    const container = document.getElementById("board-scenes-container");
+    clearNode(container);
+    if (!state.board || (state.board.scenes || []).length === 0) {
+      container.appendChild(el("div", { className: "card muted", textContent: "Belum ada adegan di storyboard. Tambah adegan atau terapkan proposal dari AI Story Studio." }));
+      return;
+    }
+
+    for (const sc of state.board.scenes) {
+      const grid = el("div", { className: "shot-grid" });
+      for (let i = 0; i < sc.shots.length; i++) {
+        const sh = sc.shots[i];
+        const rev = sh.active_revision;
+        const op = rev?.operation || "t2v";
+        const modeLabel = op === "native_extend" ? "Native Extend" : op === "frame_chain" ? "Frame Chaining" : op.toUpperCase();
+        const modeClass = op === "native_extend" ? "badge-mode-extend" : op === "frame_chain" ? "badge-mode-chain" : "";
+        const card = el("article", { className: `shot-card ${state.selectedShotId === sh.id ? "selected" : ""}` }, [
+          el("div", { className: "shot-preview" }, [
+            sh.selected_take_id
+              ? el("span", { className: "badge badge-success", textContent: `Take terpilih (${sh.takes?.length || 0} take)` })
+              : el("span", { textContent: "Belum ada media (Placeholder)" })
+          ]),
+          el("div", { className: "row-actions", style: "justify-content:space-between;" }, [
+            el("strong", { textContent: `${sh.ordinal + 1}. ${sh.title}` }),
+            el("span", { className: `badge ${modeClass}`, textContent: modeLabel })
+          ]),
+          el("p", { className: "muted", style: "margin:0;", textContent: (rev?.prompt || "").slice(0, 120) || "Belum ada prompt" }),
+          el("div", { className: "row-actions" }, [
+            el("button", { type: "button", className: "btn", textContent: "Inspeksi", onClick: () => selectShot(sh) }),
+            el("button", {
+              type: "button",
+              className: "btn",
+              "aria-label": `Pindahkan ${sh.title} ke atas`,
+              disabled: i === 0 ? "disabled" : null,
+              textContent: "Naik",
+              onClick: () => reorderShot(sc, i, i - 1)
+            }),
+            el("button", {
+              type: "button",
+              className: "btn",
+              "aria-label": `Pindahkan ${sh.title} ke bawah`,
+              disabled: i === sc.shots.length - 1 ? "disabled" : null,
+              textContent: "Turun",
+              onClick: () => reorderShot(sc, i, i + 1)
+            })
+          ])
+        ]);
+        grid.appendChild(card);
+      }
+      container.appendChild(
+        el("div", { className: "card" }, [
+          el("div", { className: "card-header" }, [
+            el("h3", { className: "sub-title", style: "margin:0;", textContent: `Adegan ${sc.ordinal + 1} · ${sc.title}` }),
+            el("span", { className: "badge tabular", textContent: `${sc.shots.length} shot` })
+          ]),
+          grid
+        ])
+      );
+    }
+  }
+
+  async function reorderShot(scene, fromIdx, toIdx) {
+    const ids = scene.shots.map((s) => s.id);
+    const [moved] = ids.splice(fromIdx, 1);
+    ids.splice(toIdx, 0, moved);
+    await api(`/api/v1/scenes/${scene.id}/reorder`, { method: "POST", body: { shot_ids: ids } });
+    await loadBoard();
+    announce("Urutan shot diperbarui.");
+  }
+
+  function selectShot(shot) {
+    state.selectedShotId = shot.id;
+    document.getElementById("inspector-empty").hidden = true;
+    document.getElementById("form-shot-inspector").hidden = false;
+    document.getElementById("insp-title").value = shot.title || "";
+    document.getElementById("insp-mode").value = shot.active_revision?.operation || "t2v";
+    document.getElementById("insp-prompt").value = shot.active_revision?.prompt || "";
+    renderBoard();
+  }
+
+  function findSelectedShot() {
+    if (!state.board || !state.selectedShotId) return null;
+    for (const sc of state.board.scenes || []) {
+      const found = sc.shots.find((s) => s.id === state.selectedShotId);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  async function openPrepareRenderDialog() {
+    const shot = findSelectedShot();
+    if (!shot) return showError("Pilih satu shot terlebih dahulu.");
+    try {
+      const prepared = await api("/api/v1/render-plans", {
+        method: "POST",
+        body: {
+          project_id: state.activeProjectId,
+          shot_revision_id: shot.active_revision_id,
+          operation: shot.active_revision?.operation === "frame_chain" ? "i2v" : (shot.active_revision?.operation || "t2v"),
+          prompt: shot.active_revision?.prompt || shot.title,
+          aspect: state.board.project.aspect
+        }
+      });
+      state.pendingRenderPlan = prepared.plan;
+      const body = document.getElementById("dlg-approve-body");
+      clearNode(body);
+      body.appendChild(el("p", { textContent: `Shot: ${shot.title} · Provider: ${prepared.quote.engine || "mock"}` }));
+      body.appendChild(el("p", { className: "tabular", textContent: `Batas maksimum: ${prepared.max_credits ?? "Tidak diketahui"} kredit · Berlaku hingga: ${prepared.plan.expires_at}` }));
+      const chk = document.getElementById("chk-approve-explicit");
+      const btn = document.getElementById("btn-approve-submit");
+      chk.checked = false;
+      btn.disabled = true;
+      btn.textContent = `Setujui & masukkan antrean — maksimum ${prepared.max_credits ?? "?"} kredit`;
+      document.getElementById("dialog-approve-render").showModal();
+    } catch (err) {
+      showError(`Gagal menyiapkan kuota render: ${err.message}`);
+    }
+  }
+
+  async function loadCharactersAndAssets() {
+    const [chars, assets] = await Promise.all([
+      api(`/api/v1/projects/${state.activeProjectId}/characters`),
+      api(`/api/v1/projects/${state.activeProjectId}/assets`)
+    ]);
+    const cList = document.getElementById("characters-list");
+    clearNode(cList);
+    for (const c of chars.characters || []) {
+      cList.appendChild(el("div", { className: "card" }, [
+        el("strong", { textContent: `${c.name} (v${c.version})` }),
+        el("p", { className: "muted", textContent: c.description || "-" })
+      ]));
+    }
+    const aList = document.getElementById("assets-list");
+    clearNode(aList);
+    if ((assets.assets || []).length === 0) {
+      aList.appendChild(el("p", { className: "muted", textContent: "Belum ada aset media." }));
+    } else {
+      for (const a of assets.assets) {
+        aList.appendChild(el("div", { className: "card" }, [
+          el("strong", { textContent: `${a.kind} · ${a.origin} · ${a.bytes} B` }),
+          el("div", { className: "muted tabular", textContent: `SHA-256: ${a.sha256.slice(0, 16)}...` })
+        ]));
+      }
+    }
+  }
+
+  async function loadQueue() {
+    const q = await api(`/api/v1/jobs${state.activeProjectId ? `?project_id=${encodeURIComponent(state.activeProjectId)}` : ""}`);
+    const list = document.getElementById("queue-list");
+    clearNode(list);
+    document.getElementById("queue-badge").textContent = `Antrean: ${(q.jobs || []).length}`;
+    if ((q.jobs || []).length === 0) {
+      list.appendChild(el("p", { className: "muted", textContent: "Belum ada pekerjaan render." }));
+      return;
+    }
+    for (const j of q.jobs) {
+      const row = el("div", { className: "card" }, [
+        el("div", { className: "card-header", style: "margin-bottom:4px;" }, [
+          el("strong", { textContent: `Job ${j.id.slice(0, 8)} · ${j.kind}` }),
+          el("span", { className: `badge ${j.state === "UNKNOWN" ? "badge-warning" : j.state === "COMPLETE" ? "badge-success" : ""}`, textContent: j.state })
+        ]),
+        j.state === "UNKNOWN"
+          ? el("p", { className: "muted", textContent: "Status pengiriman belum pasti. Google mungkin sudah memproses dan menagih. Jangan ulangi." })
+          : el("p", { className: "muted", textContent: `Tahap: ${j.stage || j.state}` })
+      ]);
+      list.appendChild(row);
+    }
+  }
+
+  async function loadLedger() {
+    const data = await api(`/api/v1/projects/${state.activeProjectId}/ledger`);
+    const box = document.getElementById("ledger-summary");
+    clearNode(box);
+    const p = data.projection;
+    box.appendChild(el("p", { className: "tabular", textContent: `Reserved: ${p.reserved} · Confirmed: ${p.charged} · Unknown Hold: ${p.unknownHeld} · Sisa Budget Proyek: ${p.remainingProjectBudget ?? "Tanpa batas"}` }));
+  }
+
+  async function loadSettings() {
+    const [engines, creative] = await Promise.all([api("/api/v1/providers"), api("/api/v1/creative/providers")]);
+    const box = document.getElementById("settings-providers");
+    clearNode(box);
+    box.appendChild(el("h3", { className: "sub-title", textContent: "Render Engines" }));
+    for (const [id, info] of Object.entries(engines.providers || {})) {
+      box.appendChild(el("div", { className: "card" }, [
+        el("strong", { textContent: `${id} (${info.version || "unknown"})` }),
+        el("span", { className: "badge", style: "margin-left:8px;", textContent: info.ready ? "Siap" : "Nonaktif / NOT_LIVETESTED" })
+      ]));
+    }
+    box.appendChild(el("h3", { className: "sub-title", style: "margin-top:16px;", textContent: "Creative Providers" }));
+    for (const cp of creative.providers || []) {
+      box.appendChild(el("div", { className: "card" }, [
+        el("strong", { textContent: `${cp.id} · ${cp.models.join(", ")}` }),
+        el("span", { className: "badge", style: "margin-left:8px;", textContent: cp.isLocal ? "Lokal" : "Perlu Persetujuan Eksplisit" })
+      ]));
+    }
+  }
+
+  // Event Wiring
+  document.querySelectorAll("[data-view]").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  document.getElementById("theme-toggle").addEventListener("click", () => {
+    const root = document.documentElement;
+    const isDark = root.getAttribute("data-theme") === "dark";
+    root.setAttribute("data-theme", isDark ? "light" : "dark");
+    document.getElementById("theme-toggle").textContent = isDark ? "Tema Gelap" : "Tema Terang";
+  });
+
+  document.getElementById("project-switcher").addEventListener("change", (e) => {
+    state.activeProjectId = e.target.value || null;
+    if (state.currentView === "board") loadBoard();
+  });
+
+  document.getElementById("btn-demo-mock").addEventListener("click", createDemoMockProject);
+  document.getElementById("btn-goto-story").addEventListener("click", () => switchView("story"));
+
+  document.getElementById("form-create-project").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const created = await api("/api/v1/projects", {
+        method: "POST",
+        body: {
+          title: document.getElementById("new-proj-title").value.trim(),
+          aspect: document.getElementById("new-proj-aspect").value,
+          target_ms: Number(document.getElementById("new-proj-target").value) * 1000
+        }
+      });
+      state.activeProjectId = created.project.id;
+      document.getElementById("new-proj-title").value = "";
+      await refreshHealthAndProjects();
+      announce("Proyek baru dibuat.");
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  document.querySelectorAll("[data-plan-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.planningMode = btn.dataset.planMode;
+      document.querySelectorAll("[data-plan-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      document.getElementById("manual-import-panel").hidden = state.planningMode !== "manual";
+    });
+  });
+
+  document.querySelectorAll("[data-story-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.activeStoryTab = btn.dataset.storyTab;
+      document.querySelectorAll("[data-story-tab]").forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
+      renderProposalTabs();
+    });
+  });
+
+  document.getElementById("btn-toggle-manual-import").addEventListener("click", () => {
+    const panel = document.getElementById("manual-import-panel");
+    panel.hidden = !panel.hidden;
+  });
+
+  document.getElementById("form-story-brief").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      if (!state.activeProjectId) {
+        const created = await api("/api/v1/projects", {
+          method: "POST",
+          body: { title: document.getElementById("brief-title").value.trim() || "Proyek Cerita", aspect: document.getElementById("brief-aspect").value }
+        });
+        state.activeProjectId = created.project.id;
+        await refreshHealthAndProjects();
+      }
+      const briefRes = await api(`/api/v1/projects/${state.activeProjectId}/story-briefs`, {
+        method: "POST",
+        body: {
+          schema_version: 1,
+          title: document.getElementById("brief-title").value.trim(),
+          prompt: document.getElementById("brief-prompt").value.trim(),
+          aspect: document.getElementById("brief-aspect").value,
+          target_duration_ms: Number(document.getElementById("brief-duration").value),
+          language: document.getElementById("brief-lang").value.trim()
+        }
+      });
+      state.latestBrief = briefRes.brief;
+      const provider = document.getElementById("creative-provider").value;
+      const runRes = await api(`/api/v1/projects/${state.activeProjectId}/creative-runs/prepare`, {
+        method: "POST",
+        body: { brief_id: briefRes.brief.id, provider, execute_now: provider === "mock" }
+      });
+      if (runRes.proposal) {
+        state.latestProposal = runRes.proposal;
+        renderProposalTabs();
+        announce("Proposal AI siap ditinjau (0 kredit terpakai).");
+      }
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  document.getElementById("btn-import-json").addEventListener("click", async () => {
+    try {
+      if (!state.activeProjectId || !state.latestBrief) return showError("Buat brief proyek terlebih dahulu.");
+      const raw = document.getElementById("manual-json-input").value;
+      const res = await api(`/api/v1/projects/${state.activeProjectId}/story-proposals`, {
+        method: "POST",
+        body: { brief_id: state.latestBrief.id, origin: "manual", raw_json_text: raw }
+      });
+      state.latestProposal = res.proposal;
+      renderProposalTabs();
+      announce("Proposal JSON manual tervalidasi dan diimpor.");
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  document.getElementById("btn-apply-proposal").addEventListener("click", async () => {
+    try {
+      if (!state.latestProposal) return;
+      const proj = await api(`/api/v1/projects/${state.activeProjectId}`);
+      await api(`/api/v1/story-proposals/${state.latestProposal.id}/apply`, {
+        method: "POST",
+        headers: { "idempotency-key": `ui-apply-${state.latestProposal.id}-${Date.now()}` },
+        body: { expected_project_version: proj.project.version, plan_hash: state.latestProposal.plan_hash, mode: "append" }
+      });
+      switchView("board");
+      announce("Proposal diterapkan ke Storyboard tanpa memulai render.");
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  document.getElementById("btn-prepare-selected").addEventListener("click", openPrepareRenderDialog);
+  document.getElementById("btn-insp-prepare").addEventListener("click", openPrepareRenderDialog);
+
+  document.getElementById("chk-approve-explicit").addEventListener("change", (e) => {
+    document.getElementById("btn-approve-submit").disabled = !e.target.checked;
+  });
+  document.getElementById("btn-approve-cancel").addEventListener("click", () => {
+    document.getElementById("dialog-approve-render").close();
+  });
+  document.getElementById("btn-approve-submit").addEventListener("click", async () => {
+    try {
+      const plan = state.pendingRenderPlan;
+      const nonceRes = await api("/api/v1/ui-nonces", { method: "POST", body: { purpose: "render_approve", entity_id: plan.id } });
+      await api(`/api/v1/render-plans/${plan.id}/approve`, {
+        method: "POST",
+        headers: { "idempotency-key": `approve-${plan.id}` },
+        body: {
+          request_hash: plan.request_hash,
+          max_credits: plan.quote_amount,
+          approval_nonce: nonceRes.nonce,
+          confirm: true,
+          execute_now: true
+        }
+      });
+      document.getElementById("dialog-approve-render").close();
+      await loadQueue();
+      await loadBoard();
+      announce("Render mock selesai dan take baru tersedia.");
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  document.getElementById("btn-refresh-queue").addEventListener("click", loadQueue);
+  document.getElementById("btn-fa-cancel").addEventListener("click", () => {
+    document.getElementById("dialog-flow-agent-consent").close();
+  });
+
+  refreshHealthAndProjects();
+})();
