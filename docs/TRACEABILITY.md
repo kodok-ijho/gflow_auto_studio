@@ -71,6 +71,18 @@ Spec status: SPECIFIED
 Implementation status: IMPLEMENTED
 Mock evidence: tests/contract/flow-agent-guard-contract.test.js; tests/fixtures/flow-agent/{manifest,scenarios}.json (PASS; RohaanA/google-flow-mcp@a357dc36 audited MIT reference-only, 0 packages/tools installed/registered, zero-credit cost===0 media approval unconditionally rejected, manual copy/import fallback retained)
 Live evidence: NOT_LIVETESTED (STUDIO_ENABLE_FLOW_AGENT=false until G6A + G6B)
+
+Task: T03/T04 (FR-01, FR-02, FR-03, FR-16, NFR-01, NFR-08 | QA-01, QA-02, QA-03, QA-23 | UC-P1-01..UC-P1-05)
+Spec status: SPECIFIED
+Implementation status: IMPLEMENTED
+Mock evidence: npm run gate:p1 (PASS; projects/boards CAS, atomic asset ingest & SHA-256 dedup, legacy import journal, VACUUM INTO backup/restore excluding profiles/secrets)
+Live evidence: NOT_LIVETESTED
+
+Task: T19/T26 (FR-21, FR-22, FR-23, FR-25 | QA-34, QA-35, QA-38 | UC-P1-06, UC-P1-07)
+Spec status: SPECIFIED
+Implementation status: IMPLEMENTED
+Mock evidence: npm run gate:p1 (PASS; v1->v2->v3 additive persistence, immutable briefs/proposals, atomic idempotent apply, flow_agent_runs durable block across restart)
+Live evidence: NOT_LIVETESTED
 ```
 
 ## Status/evidence template for implementers

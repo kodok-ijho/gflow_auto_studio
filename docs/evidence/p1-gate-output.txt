@@ -1,0 +1,160 @@
+=== Gate G1 (P1) | Mode: mock | Status: PASS ===
+Date UTC: 2026-11-30T00:15:10.853Z
+Paid Invocations: 0
+
+UC ID     | Status  | Duration(ms) | Summary
+----------|---------|--------------|--------
+UC-P1-01  | PASS    | 2243         | 1 check(s) passed
+UC-P1-02  | PASS    | 2220         | 1 check(s) passed
+UC-P1-03  | PASS    | 3461         | 1 check(s) passed
+UC-P1-04  | PASS    | 3137         | 1 check(s) passed
+UC-P1-05  | PASS    | 3442         | 1 check(s) passed
+UC-P1-06  | PASS    | 4132         | 1 check(s) passed
+UC-P1-07  | PASS    | 3711         | 1 check(s) passed
+
+=== Detailed Command Output ===
+
+--- UC-P1-01 (PASS) ---
+$ --no-warnings=ExperimentalWarning --test tests/integration/p1-projects-boards.test.js
+TAP version 13
+# Subtest: UC-P1-01: project lifecycle create, rename, archive/restore, isolation, restart & idempotent migration
+ok 1 - UC-P1-01: project lifecycle create, rename, archive/restore, isolation, restart & idempotent migration
+  ---
+  duration_ms: 216.879615
+  type: 'test'
+  ...
+# Subtest: UC-P1-02: board scenes/shots reorder, duplicate, immutable revisions, stale version 409, and project isolation
+ok 2 - UC-P1-02: board scenes/shots reorder, duplicate, immutable revisions, stale version 409, and project isolation
+  ---
+  duration_ms: 163.894462
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1568.670462
+
+--- UC-P1-02 (PASS) ---
+$ --no-warnings=ExperimentalWarning --test tests/integration/p1-projects-boards.test.js
+TAP version 13
+# Subtest: UC-P1-01: project lifecycle create, rename, archive/restore, isolation, restart & idempotent migration
+ok 1 - UC-P1-01: project lifecycle create, rename, archive/restore, isolation, restart & idempotent migration
+  ---
+  duration_ms: 224.345847
+  type: 'test'
+  ...
+# Subtest: UC-P1-02: board scenes/shots reorder, duplicate, immutable revisions, stale version 409, and project isolation
+ok 2 - UC-P1-02: board scenes/shots reorder, duplicate, immutable revisions, stale version 409, and project isolation
+  ---
+  duration_ms: 165.817231
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1497.531385
+
+--- UC-P1-03 (PASS) ---
+$ --no-warnings=ExperimentalWarning --test tests/integration/p1-assets-characters.test.js
+TAP version 13
+# Subtest: UC-P1-03: atomic asset ingest dedupes per project, attaches character refs, rejects bad MIME/oversize/symlink/traversal & cross-project links
+ok 1 - UC-P1-03: atomic asset ingest dedupes per project, attaches character refs, rejects bad MIME/oversize/symlink/traversal & cross-project links
+  ---
+  duration_ms: 1714.221154
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2807.870154
+
+--- UC-P1-04 (PASS) ---
+$ --no-warnings=ExperimentalWarning --test tests/integration/p1-legacy-import.test.js
+TAP version 13
+# Subtest: UC-P1-04: legacy storyboard dry-run writes nothing, valid import is idempotent, source untouched, invalid refs blocked
+ok 1 - UC-P1-04: legacy storyboard dry-run writes nothing, valid import is idempotent, source untouched, invalid refs blocked
+  ---
+  duration_ms: 1361.278462
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2478.574769
+
+--- UC-P1-05 (PASS) ---
+$ --no-warnings=ExperimentalWarning --test tests/integration/p1-backup-restore.test.js
+TAP version 13
+# Subtest: UC-P1-05: backup excludes profiles/secrets, verifies hashes on restore, rejects corruption, and starts zero jobs
+ok 1 - UC-P1-05: backup excludes profiles/secrets, verifies hashes on restore, rejects corruption, and starts zero jobs
+  ---
+  duration_ms: 1649.178539
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2765.527692
+
+--- UC-P1-06 (PASS) ---
+$ --no-warnings=ExperimentalWarning --test tests/integration/p1-creative-persistence.test.js
+TAP version 13
+# Subtest: UC-P1-06: migrate v1->v2->v3 preserving existing board/takes, persist immutable brief/proposals, atomic idempotent apply
+ok 1 - UC-P1-06: migrate v1->v2->v3 preserving existing board/takes, persist immutable brief/proposals, atomic idempotent apply
+  ---
+  duration_ms: 689.995615
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3428.591615
+
+--- UC-P1-07 (PASS) ---
+$ --no-warnings=ExperimentalWarning --test tests/integration/p1-flow-agent-persistence.test.js
+TAP version 13
+# Subtest: UC-P1-07: v2->v3 migration preserves data, persists flow_agent_runs & durable account block across restart, rejects invalid states/FKs
+ok 1 - UC-P1-07: v2->v3 migration preserves data, persists flow_agent_runs & durable account block across restart, rejects invalid states/FKs
+  ---
+  duration_ms: 357.868538
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3007.262154
