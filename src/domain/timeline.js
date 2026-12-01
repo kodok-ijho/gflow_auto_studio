@@ -4,7 +4,7 @@ import { getProject } from "./projects.js";
 
 const VALID_TRACKS = new Set(["video", "narration", "music", "caption"]);
 
-export function assembleContinuityClips(db, { projectId, takeIds = [] }) {
+export function assembleContinuityClips(db, { projectId, takeIds = [], selectedOnly = false }) {
   getProject(db, projectId);
   if (!Array.isArray(takeIds) || takeIds.length === 0) {
     throw new DomainError("INVALID_INPUT", "takeIds must be a non-empty array.", 400);
@@ -14,7 +14,7 @@ export function assembleContinuityClips(db, { projectId, takeIds = [] }) {
   for (const takeId of takeIds) {
     const row = db
       .prepare(
-        `SELECT t.*, sc.project_id, a.id AS asset_id, a.duration_ms, a.sha256, a.relative_path, a.metadata_json
+        `SELECT t.*, s.selected_take_id, sc.project_id, a.id AS asset_id, a.duration_ms, a.sha256, a.relative_path, a.metadata_json
          FROM takes t
          JOIN shots s ON s.id = t.shot_id
          JOIN scenes sc ON sc.id = s.scene_id
@@ -24,6 +24,9 @@ export function assembleContinuityClips(db, { projectId, takeIds = [] }) {
       .get(takeId);
     if (!row || row.project_id !== projectId) {
       throw new DomainError("NOT_FOUND", `Take '${takeId}' not found in project '${projectId}'.`, 404);
+    }
+    if (selectedOnly && (row.selected_take_id !== row.id || row.review_state === "rejected")) {
+      throw new DomainError("CONFLICT", "A take selection changed. Reload the storyboard before export.", 409);
     }
     if (row.output_kind === "unknown") {
       throw new DomainError(
@@ -43,14 +46,11 @@ export function assembleContinuityClips(db, { projectId, takeIds = [] }) {
     const meta = JSON.parse(row.metadata_json || "{}");
 
     // If a combined extend output includes the immediately preceding source clip, replace the source clip instead of double-appending it
-    if (row.output_kind === "combined" && resolved.length > 0) {
-      const prev = resolved[resolved.length - 1];
-      const matchesPrev =
-        (meta.sourceTakeId && meta.sourceTakeId === prev.takeId) ||
-        (meta.sourceAssetId && meta.sourceAssetId === prev.assetId) ||
-        prev.outputKind === "standalone";
-      if (matchesPrev) {
-        resolved.pop();
+    if (row.output_kind === "combined") {
+      const sourceIndex = resolved.findIndex((clip) => clip.takeId === meta.sourceTakeId || clip.assetId === meta.sourceAssetId);
+      if (sourceIndex >= 0) resolved.splice(sourceIndex, 1);
+      if (!meta.sourceTakeId && !meta.sourceAssetId && resolved.length > 0) {
+        throw new DomainError("UNKNOWN_OUTPUT_KIND", "Combined take is missing source provenance.", 422);
       }
     }
 
@@ -99,10 +99,17 @@ export function createTimelineVersion(db, { projectId, clips = [], settings = {}
         throw new DomainError("FORBIDDEN", `Asset '${clip.assetId ?? clip.asset_id}' does not belong to project '${projectId}'.`, 403);
       }
 
+      if (asset.archived_at || (track === "video" && asset.kind !== "video") ||
+          (["music", "narration"].includes(track) && asset.kind !== "audio")) {
+        throw new DomainError("INVALID_INPUT", "Timeline asset is archived or incompatible with its track.", 422);
+      }
       const takeId = clip.takeId ?? clip.take_id ?? null;
       if (takeId) {
         const take = db.prepare("SELECT * FROM takes WHERE id = ?").get(takeId);
         if (!take) throw new DomainError("NOT_FOUND", `Take '${takeId}' not found.`, 404);
+        if (take.asset_id !== asset.id) {
+          throw new DomainError("INVALID_INPUT", "Timeline take and asset point to different media.", 422);
+        }
         if (take.output_kind === "unknown") {
           throw new DomainError("UNKNOWN_OUTPUT_KIND", `Take '${takeId}' has unknown output_kind and cannot be assembled.`, 422);
         }

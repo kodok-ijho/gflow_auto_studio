@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sha256Canonical } from "../creative/canonical-json.js";
 import { DomainError, nowIso, withTransaction } from "./errors.js";
-import { ingestAssetBuffer } from "./assets.js";
-import { acquireAccountLease, releaseAccountLease } from "../infrastructure/lease.js";
+import { ingestAssetBuffer, resolveWorkspacePath } from "./assets.js";
+import { acquireAccountLease, assertAccountLease, releaseAccountLease } from "../infrastructure/lease.js";
+import { redactSensitive } from "../infrastructure/redact.js";
 import { getAccountBlockStatus } from "../creative/flow-agent/store.js";
 
 function addSeconds(iso, seconds) {
@@ -17,45 +18,42 @@ export function getAccountBudgetProjection(db, { projectId, accountId }) {
   if (!project) throw new DomainError("NOT_FOUND", `Project '${projectId}' not found.`, 404);
   if (!account) throw new DomainError("NOT_FOUND", `Account '${accountId}' not found.`, 404);
 
-  const jobEvents = db
-    .prepare("SELECT job_id, event_type, amount, certainty FROM ledger_events WHERE project_id = ? ORDER BY created_at")
-    .all(projectId);
-
-  const byJob = new Map();
-  for (const ev of jobEvents) {
-    if (!byJob.has(ev.job_id)) byJob.set(ev.job_id, { reserved: 0, released: 0, charged: 0, held: 0 });
-    const rec = byJob.get(ev.job_id);
-    if (ev.event_type === "reserve") rec.reserved += ev.amount;
-    else if (ev.event_type === "release") rec.released += ev.amount;
-    else if (ev.event_type === "charge") rec.charged += ev.amount;
-    else if (ev.event_type === "hold") rec.held = Math.max(rec.held, ev.amount);
-  }
-
+  const entries = db.prepare(`
+    SELECT j.state, j.project_id, j.account_id,
+      SUM(CASE WHEN l.event_type = 'reserve' THEN l.amount ELSE 0 END) AS reserved,
+      SUM(CASE WHEN l.event_type = 'release' THEN l.amount ELSE 0 END) AS released,
+      SUM(CASE WHEN l.event_type = 'charge' THEN l.amount ELSE 0 END) AS charged,
+      MAX(CASE WHEN l.event_type = 'hold' THEN l.amount ELSE 0 END) AS held
+    FROM jobs j JOIN ledger_events l ON l.job_id = j.id
+    WHERE j.project_id = ? OR j.account_id = ?
+    GROUP BY j.id
+  `).all(projectId, accountId);
   let confirmedCharges = 0;
   let activeReserves = 0;
   let unknownHolds = 0;
+  let accountCommitments = 0;
+  const active = new Set(["QUEUED", "RUNNING", "SUBMITTING", "SUBMITTED", "DOWNLOADING", "DOWNLOAD_FAILED"]);
 
-  for (const [jobId, rec] of byJob.entries()) {
-    const job = db.prepare("SELECT state FROM jobs WHERE id = ?").get(jobId);
-    confirmedCharges += rec.charged;
-    if (job && (job.state === "UNKNOWN" || job.state === "ABANDONED")) {
-      unknownHolds += Math.max(rec.held, Math.max(0, rec.reserved - rec.released - rec.charged));
-    } else if (job && ["QUEUED", "RUNNING", "SUBMITTING", "SUBMITTED", "DOWNLOADING", "DOWNLOAD_FAILED"].includes(job.state)) {
-      activeReserves += Math.max(0, rec.reserved - rec.released - rec.charged);
+  for (const job of entries) {
+    const outstanding = Math.max(0, job.reserved - job.released - job.charged);
+    const hold = ["UNKNOWN", "ABANDONED"].includes(job.state) ? Math.max(job.held, outstanding) : 0;
+    const reserve = active.has(job.state) ? outstanding : 0;
+    if (job.project_id === projectId) {
+      confirmedCharges += job.charged;
+      activeReserves += reserve;
+      unknownHolds += hold;
     }
+    if (job.account_id === accountId) accountCommitments += reserve + hold;
   }
 
-  // Include confirmed Flow Agent unexpected-media incident charges attributed to this project/account
-  const incidentRow = db
-    .prepare(
-      "SELECT COALESCE(SUM(fa.charge_credits), 0) AS total FROM flow_agent_runs fa JOIN creative_runs cr ON cr.id = fa.run_id WHERE cr.project_id = ? AND fa.account_id = ? AND fa.side_effect_state = 'reconciled'"
-    )
-    .get(projectId, accountId);
-  const incidentCharges = Number(incidentRow?.total ?? 0);
-
+  const { total: incidentCharges } = db.prepare(`
+    SELECT COALESCE(SUM(fa.charge_credits), 0) AS total
+    FROM flow_agent_runs fa JOIN creative_runs cr ON cr.id = fa.run_id
+    WHERE cr.project_id = ? AND fa.side_effect_state = 'reconciled'
+  `).get(projectId);
   const totalCommitted = confirmedCharges + activeReserves + unknownHolds + incidentCharges;
   const remainingProjectBudget = project.budget_credits === null ? null : project.budget_credits - totalCommitted;
-  const remainingAccountBalance = account.balance_credits === null ? null : account.balance_credits - activeReserves - unknownHolds;
+  const remainingAccountBalance = account.balance_credits === null ? null : account.balance_credits - accountCommitments;
 
   return {
     projectBudget: project.budget_credits,
@@ -110,6 +108,22 @@ export async function prepareRenderPlan(
     now = nowIso()
   }
 ) {
+  const project = db.prepare("SELECT archived_at FROM projects WHERE id = ?").get(projectId);
+  if (!project || project.archived_at) throw new DomainError("NOT_FOUND", "Active render project not found.", 404);
+  if (shotRevisionId) {
+    const shot = db.prepare(`
+      SELECT s.active_revision_id, s.archived_at, sc.project_id
+      FROM shot_revisions sr JOIN shots s ON sr.shot_id = s.id
+      JOIN scenes sc ON sc.id = s.scene_id WHERE sr.id = ?
+    `).get(shotRevisionId);
+    if (!shot || shot.project_id !== projectId || shot.archived_at || shot.active_revision_id !== shotRevisionId) {
+      throw new DomainError("CONFLICT", "Prepare render from the current active shot revision in this project.", 409);
+    }
+  }
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000 ||
+      !Number.isInteger(count) || count < 1 || !Number.isInteger(targetDurationMs) || targetDurationMs < 1) {
+    throw new DomainError("INVALID_INPUT", "Invalid render prompt, count, or duration.", 422);
+  }
   const bindingRow = db.prepare("SELECT * FROM provider_projects WHERE id = ?").get(bindingId);
   if (!bindingRow || bindingRow.project_id !== projectId) {
     throw new DomainError("NOT_FOUND", `Provider binding '${bindingId}' not found in project '${projectId}'.`, 404);
@@ -185,7 +199,12 @@ export async function prepareRenderPlan(
     source
   });
 
-  const expiresAt = addSeconds(now, approvalTtlSec);
+  if ((quote.status === "verified" && (!Number.isSafeInteger(quote.amount) || quote.amount < 0 || quote.unit !== "credit")) ||
+      quote.requestHash !== requestHash || !quote.expiresAt || !Number.isFinite(Date.parse(quote.expiresAt))) {
+    throw new DomainError("QUOTE_UNKNOWN", "Provider quote does not match the exact render request.", 422);
+  }
+  const approvalDeadline = addSeconds(now, approvalTtlSec);
+  const expiresAt = quote.expiresAt && quote.expiresAt < approvalDeadline ? quote.expiresAt : approvalDeadline;
 
   withTransaction(db, () => {
     db.prepare(
@@ -272,7 +291,7 @@ export function approveAndEnqueue(
         422
       );
     }
-    if (budget.remainingAccountBalance !== null && maxCredits > budget.remainingAccountBalance) {
+    if (budget.remainingAccountBalance === null || maxCredits > budget.remainingAccountBalance) {
       throw new DomainError(
         "CREDIT_LIMIT",
         `Cap (${maxCredits}) exceeds available account balance (${budget.remainingAccountBalance}).`,
@@ -315,7 +334,7 @@ export function approveAndEnqueue(
 
 export async function executeQueuedJob(
   db,
-  { router, workspaceRoot, jobId, ownerId = "local-worker", now = nowIso(), simulateCrashAfterMarker = false }
+  { router, workspaceRoot, jobId, ownerId = randomUUID(), now = nowIso(), simulateCrashAfterMarker = false }
 ) {
   const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId);
   if (!job) throw new DomainError("NOT_FOUND", `Job '${jobId}' not found.`, 404);
@@ -330,26 +349,27 @@ export async function executeQueuedJob(
 
   // Acquire exclusive global account lease (shared across gflow, legacy, mock, and Flow Agent)
   const lease = acquireAccountLease(db, { accountId: job.account_id, ownerId, now });
+  const startedAt = Date.now();
+  const clock = () => new Date(Date.parse(now) + Date.now() - startedAt).toISOString();
+  let attemptId = null;
+
+  function failBeforeSubmit(code) {
+    return withTransaction(db, () => {
+      const updated = db.prepare("UPDATE jobs SET state = 'FAILED_SAFE', reason_code = ?, finished_at = ?, version = version + 1 WHERE id = ? AND state = 'RUNNING'").run(code, clock(), jobId);
+      if (updated.changes === 1) {
+        db.prepare("INSERT INTO ledger_events(id, job_id, account_id, project_id, event_type, amount, certainty, evidence_json, created_at) VALUES(?, ?, ?, ?, 'release', ?, 'confirmed', ?, ?)").run(
+          randomUUID(), jobId, job.account_id, job.project_id, approval.amount_cap, JSON.stringify({ reason: code }), clock()
+        );
+      }
+      return { job: db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId) };
+    });
+  }
 
   try {
-    // CAS QUEUED -> RUNNING
-    withTransaction(db, () => {
-      const upd = db
-        .prepare("UPDATE jobs SET state = 'RUNNING', stage = 'preflight', started_at = ?, version = version + 1 WHERE id = ? AND state = 'QUEUED' AND version = ?")
-        .run(now, jobId, job.version);
-      if (upd.changes !== 1) throw new DomainError("CONFLICT", "Job state changed concurrently.", 409);
-    });
-
-    // Check expiry before send
-    if (approval.expires_at <= now) {
-      withTransaction(db, () => {
-        db.prepare("UPDATE jobs SET state = 'FAILED_SAFE', reason_code = 'APPROVAL_EXPIRED', finished_at = ?, version = version + 1 WHERE id = ?").run(now, jobId);
-        db.prepare("INSERT INTO ledger_events(id, job_id, account_id, project_id, event_type, amount, certainty, evidence_json, created_at) VALUES(?, ?, ?, ?, 'release', ?, 'confirmed', ?, ?)").run(
-          randomUUID(), jobId, job.account_id, job.project_id, approval.amount_cap, JSON.stringify({ reason: "expired_before_send" }), now
-        );
-      });
-      return { job: db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId) };
-    }
+    const claimed = db.prepare("UPDATE jobs SET state = 'RUNNING', stage = 'preflight', started_at = ?, version = version + 1 WHERE id = ? AND state = 'QUEUED' AND version = ?")
+      .run(now, jobId, job.version);
+    if (claimed.changes !== 1) throw new DomainError("CONFLICT", "Job state changed concurrently.", 409);
+    if (approval.expires_at <= clock()) return failBeforeSubmit("APPROVAL_EXPIRED");
 
     const binding = {
       id: bindingRow.id,
@@ -363,14 +383,12 @@ export async function executeQueuedJob(
 
     // Recheck session, capability & exact quote BEFORE crossing SUBMITTING boundary
     const sess = await adapter.sessionStatus(binding);
-    if (!sess.ready || !sess.accountMatches) {
-      withTransaction(db, () => {
-        db.prepare("UPDATE jobs SET state = 'FAILED_SAFE', reason_code = 'AUTH_REQUIRED', finished_at = ?, version = version + 1 WHERE id = ?").run(now, jobId);
-        db.prepare("INSERT INTO ledger_events(id, job_id, account_id, project_id, event_type, amount, certainty, evidence_json, created_at) VALUES(?, ?, ?, ?, 'release', ?, 'confirmed', ?, ?)").run(
-          randomUUID(), jobId, job.account_id, job.project_id, approval.amount_cap, JSON.stringify({ reason: "auth_required_pre_send" }), now
-        );
-      });
-      return { job: db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId) };
+    if (!sess.ready || !sess.accountMatches) return failBeforeSubmit("AUTH_REQUIRED");
+
+    const capabilities = await adapter.capabilities(binding);
+    const mode = capabilities.modes.find((entry) => entry.operation === req.operation);
+    if (capabilities.capabilityHash !== approval.capability_hash || mode?.status !== "available" || !mode.quoteGuard) {
+      return failBeforeSubmit("CAPABILITY_CHANGED");
     }
 
     const snapshot = {
@@ -391,32 +409,35 @@ export async function executeQueuedJob(
     };
 
     const freshQuote = await adapter.quote(snapshot);
-    if (freshQuote.status !== "verified" || freshQuote.amount !== plan.quote_amount || freshQuote.amount > approval.amount_cap) {
-      withTransaction(db, () => {
-        db.prepare("UPDATE jobs SET state = 'FAILED_SAFE', reason_code = 'QUOTE_CHANGED', finished_at = ?, version = version + 1 WHERE id = ?").run(now, jobId);
-        db.prepare("INSERT INTO ledger_events(id, job_id, account_id, project_id, event_type, amount, certainty, evidence_json, created_at) VALUES(?, ?, ?, ?, 'release', ?, 'confirmed', ?, ?)").run(
-          randomUUID(), jobId, job.account_id, job.project_id, approval.amount_cap, JSON.stringify({ reason: "quote_changed_pre_send", old: plan.quote_amount, fresh: freshQuote.amount }), now
-        );
-      });
-      return { job: db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId) };
+    if (freshQuote.status !== "verified" || freshQuote.amount !== plan.quote_amount || freshQuote.amount > approval.amount_cap ||
+        freshQuote.requestHash !== approval.request_hash || freshQuote.unit !== plan.quote_unit ||
+        !freshQuote.expiresAt || freshQuote.expiresAt <= clock()) {
+      return failBeforeSubmit("QUOTE_CHANGED");
     }
 
-    // Persist durable SUBMITTING + attempt submit_marker BEFORE invoking provider!
-    const attemptId = randomUUID();
     const disc = await adapter.discover();
-    withTransaction(db, () => {
-      db.prepare("UPDATE jobs SET state = 'SUBMITTING', stage = 'submitting', version = version + 1 WHERE id = ?").run(jobId);
+    if (!disc.ready) return failBeforeSubmit("CAPABILITY_CHANGED");
+    if (approval.expires_at <= clock()) return failBeforeSubmit("APPROVAL_EXPIRED");
+    const stagingDir = join(workspaceRoot, "projects", job.project_id, "staging", jobId);
+    mkdirSync(stagingDir, { recursive: true });
+
+    // A cancel or an expired lease during asynchronous preflight must prevent submission.
+    const nextAttemptId = randomUUID();
+    const marked = withTransaction(db, () => {
+      assertAccountLease(db, lease, clock());
+      const transitioned = db.prepare("UPDATE jobs SET state = 'SUBMITTING', stage = 'submitting', version = version + 1 WHERE id = ? AND state = 'RUNNING'").run(jobId);
+      if (transitioned.changes !== 1) return false;
       db.prepare(
         "INSERT INTO attempts(id, job_id, ordinal, provider_version, submit_marker_at, charge_status, created_at) VALUES(?, ?, 1, ?, ?, 'pending', ?)"
-      ).run(attemptId, jobId, disc.version, now, now);
+      ).run(nextAttemptId, jobId, disc.version, clock(), clock());
+      return true;
     });
+    if (!marked) return { job: db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId) };
+    attemptId = nextAttemptId;
 
     if (simulateCrashAfterMarker) {
       throw new Error("SIMULATED_CRASH_AFTER_SUBMIT_MARKER");
     }
-
-    const stagingDir = join(workspaceRoot, "projects", job.project_id, "staging", jobId);
-    mkdirSync(stagingDir, { recursive: true });
 
     const result = await adapter.execute(
       snapshot,
@@ -434,7 +455,7 @@ export async function executeQueuedJob(
       async (ev) => {
         if (ev.type === "accepted") {
           withTransaction(db, () => {
-            db.prepare("UPDATE jobs SET state = 'SUBMITTED', stage = 'rendering', version = version + 1 WHERE id = ?").run(jobId);
+            db.prepare("UPDATE jobs SET state = 'SUBMITTED', stage = 'rendering', version = version + 1 WHERE id = ? AND state = 'SUBMITTING'").run(jobId);
             db.prepare("UPDATE attempts SET accepted_at = ?, external_handle = ?, evidence_json = ? WHERE id = ?").run(
               ev.evidence.observedAt,
               ev.evidence.externalHandle ?? null,
@@ -447,45 +468,53 @@ export async function executeQueuedJob(
       new AbortController().signal
     );
 
+    const current = db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId);
+    if (current.state === "ABANDONED") {
+      db.prepare("UPDATE attempts SET evidence_json = ?, external_handle = COALESCE(?, external_handle) WHERE id = ?")
+        .run(JSON.stringify(redactSensitive(result.evidence)), result.evidence.externalHandle ?? null, attemptId);
+      return { job: current };
+    }
+
     if (result.kind === "complete") {
-      const createdAssets = [];
-      const createdTakes = [];
-      for (const art of result.artifacts) {
-        const absFile = join(stagingDir, art.controlledRelativePath);
-        if (!existsSync(absFile)) {
-          throw new DomainError("DOWNLOAD_FAILED", `Expected staged artifact missing: ${art.controlledRelativePath}`, 500);
-        }
-        const ingested = ingestAssetBuffer(db, {
-          workspaceRoot,
-          projectId: job.project_id,
-          buffer: readFileSync(absFile),
-          filename: art.controlledRelativePath,
-          declaredMime: art.expectedMime,
-          origin: binding.engine === "mock" ? "mock" : "generate",
-          metadata: { externalMediaId: art.externalMediaId, outputKind: art.outputKind, jobId }
-        });
-        createdAssets.push(ingested.asset);
+      if (!result.artifacts?.length) throw new DomainError("DOWNLOAD_FAILED", "Provider returned no media.", 422);
+      return withTransaction(db, () => {
+        const createdAssets = [];
+        const createdTakes = [];
+        for (const art of result.artifacts) {
+          const absFile = resolveWorkspacePath(stagingDir, art.controlledRelativePath);
+          if (!existsSync(absFile)) {
+            throw new DomainError("DOWNLOAD_FAILED", `Expected staged artifact missing: ${art.controlledRelativePath}`, 500);
+          }
+          const ingested = ingestAssetBuffer(db, {
+            workspaceRoot,
+            projectId: job.project_id,
+            buffer: readFileSync(absFile),
+            filename: art.controlledRelativePath,
+            declaredMime: art.expectedMime,
+            origin: binding.engine === "mock" ? "mock" : "generate",
+            metadata: { externalMediaId: art.externalMediaId, outputKind: art.outputKind, jobId, sourceTakeId: req.source?.takeId, sourceAssetId: req.source?.assetId }
+          });
+          createdAssets.push(ingested.asset);
 
-        if (art.externalMediaId) {
-          db.prepare(
-            "INSERT OR IGNORE INTO provider_assets(provider_project_id, asset_id, external_id, metadata_json) VALUES(?, ?, ?, ?)"
-          ).run(binding.id, ingested.asset.id, art.externalMediaId, JSON.stringify({ outputKind: art.outputKind }));
-        }
-
-        if (job.shot_revision_id) {
-          const rev = db.prepare("SELECT shot_id FROM shot_revisions WHERE id = ?").get(job.shot_revision_id);
-          if (rev) {
-            const nextTakeNo = Number(db.prepare("SELECT COALESCE(MAX(take_no), 0) + 1 AS n FROM takes WHERE shot_id = ?").get(rev.shot_id).n);
-            const takeId = randomUUID();
+          if (art.externalMediaId) {
             db.prepare(
-              "INSERT INTO takes(id, shot_id, shot_revision_id, asset_id, job_id, take_no, output_kind, review_state, note, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, 'unreviewed', NULL, ?)"
-            ).run(takeId, rev.shot_id, job.shot_revision_id, ingested.asset.id, jobId, nextTakeNo, art.outputKind, now);
-            createdTakes.push(db.prepare("SELECT * FROM takes WHERE id = ?").get(takeId));
+              "INSERT OR IGNORE INTO provider_assets(provider_project_id, asset_id, external_id, metadata_json) VALUES(?, ?, ?, ?)"
+            ).run(binding.id, ingested.asset.id, art.externalMediaId, JSON.stringify({ outputKind: art.outputKind }));
+          }
+
+          if (job.shot_revision_id) {
+            const rev = db.prepare("SELECT shot_id FROM shot_revisions WHERE id = ?").get(job.shot_revision_id);
+            if (rev) {
+              const nextTakeNo = Number(db.prepare("SELECT COALESCE(MAX(take_no), 0) + 1 AS n FROM takes WHERE shot_id = ?").get(rev.shot_id).n);
+              const takeId = randomUUID();
+              db.prepare(
+                "INSERT INTO takes(id, shot_id, shot_revision_id, asset_id, job_id, take_no, output_kind, review_state, note, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, 'unreviewed', NULL, ?)"
+              ).run(takeId, rev.shot_id, job.shot_revision_id, ingested.asset.id, jobId, nextTakeNo, art.outputKind, now);
+              createdTakes.push(db.prepare("SELECT * FROM takes WHERE id = ?").get(takeId));
+            }
           }
         }
-      }
 
-      withTransaction(db, () => {
         const confirmedAmt = result.evidence.chargeStatus === "confirmed" && Number.isInteger(result.evidence.chargeAmount)
           ? result.evidence.chargeAmount
           : null;
@@ -513,14 +542,16 @@ export async function executeQueuedJob(
           );
         }
 
-        db.prepare("UPDATE jobs SET state = 'COMPLETE', stage = 'complete', result_json = ?, finished_at = ?, version = version + 1 WHERE id = ?").run(
+        db.prepare("UPDATE jobs SET state = ?, stage = ?, result_json = ?, finished_at = ?, version = version + 1 WHERE id = ?").run(
+          confirmedAmt === null ? "UNKNOWN" : "COMPLETE",
+          confirmedAmt === null ? "reconcile_required" : "complete",
           JSON.stringify({ assetIds: createdAssets.map((a) => a.id), takeIds: createdTakes.map((t) => t.id) }),
           now,
           jobId
         );
-      });
 
-      return { job: db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId), assets: createdAssets, takes: createdTakes };
+        return { job: db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId), assets: createdAssets, takes: createdTakes };
+      });
     }
 
     if (result.kind === "download_failed") {
@@ -560,6 +591,20 @@ export async function executeQueuedJob(
       db.prepare("UPDATE jobs SET state = 'UNKNOWN', stage = 'reconcile_required', reason_code = ?, version = version + 1 WHERE id = ?").run(result.code, jobId);
     });
     return { job: db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId) };
+  } catch (err) {
+    if (simulateCrashAfterMarker && attemptId) throw err;
+    if (!attemptId) return failBeforeSubmit(err.code ?? "PREFLIGHT_FAILED");
+
+    return withTransaction(db, () => {
+      const current = db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId);
+      if (current.state === "ABANDONED") return { job: current };
+      const evidence = JSON.stringify({ reason: err.code ?? "SUBMIT_UNKNOWN", message: redactSensitive(err.message) });
+      db.prepare("UPDATE attempts SET charge_status = 'unknown', evidence_json = ? WHERE id = ?").run(evidence, attemptId);
+      db.prepare("INSERT INTO ledger_events(id, job_id, account_id, project_id, event_type, amount, certainty, evidence_json, created_at) VALUES(?, ?, ?, ?, 'hold', ?, 'unknown', ?, ?)")
+        .run(randomUUID(), jobId, job.account_id, job.project_id, approval.amount_cap, evidence, clock());
+      db.prepare("UPDATE jobs SET state = 'UNKNOWN', stage = 'reconcile_required', reason_code = 'SUBMIT_UNKNOWN', version = version + 1 WHERE id = ?").run(jobId);
+      return { job: db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId) };
+    });
   } finally {
     releaseAccountLease(db, { accountId: job.account_id, ownerId, epoch: lease.epoch });
   }
@@ -571,12 +616,12 @@ export function recoverAfterRestart(db, { now = nowIso() } = {}) {
     const safeResetJobs = [];
 
     const inflight = db
-      .prepare("SELECT * FROM jobs WHERE kind = 'render' AND state IN ('RUNNING','SUBMITTING','SUBMITTED')")
+      .prepare("SELECT * FROM jobs WHERE kind = 'render' AND state IN ('RUNNING','SUBMITTING','SUBMITTED','DOWNLOADING')")
       .all();
 
     for (const job of inflight) {
       const attempt = db.prepare("SELECT * FROM attempts WHERE job_id = ? AND submit_marker_at IS NOT NULL LIMIT 1").get(job.id);
-      if (attempt || job.state === "SUBMITTING" || job.state === "SUBMITTED") {
+      if (attempt || job.state !== "RUNNING") {
         const approval = db.prepare("SELECT amount_cap FROM approvals WHERE id = ?").get(job.approval_id);
         db.prepare("UPDATE jobs SET state = 'UNKNOWN', stage = 'reconcile_required', reason_code = 'RESTART_AMBIGUOUS', version = version + 1 WHERE id = ?").run(job.id);
         db.prepare("INSERT INTO ledger_events(id, job_id, account_id, project_id, event_type, amount, certainty, evidence_json, created_at) VALUES(?, ?, ?, ?, 'hold', ?, 'unknown', ?, ?)").run(
@@ -688,7 +733,7 @@ export async function recoverDownload(db, { router, workspaceRoot, jobId, now = 
 }
 
 export async function reconcileJob(db, { jobId, resolution, chargeAmount, operatorNote, now = nowIso() }) {
-  if (!operatorNote || !operatorNote.trim()) {
+  if (typeof operatorNote !== "string" || !operatorNote.trim()) {
     throw new DomainError("INVALID_INPUT", "Reconciliation requires operatorNote.", 400);
   }
   return withTransaction(db, () => {
@@ -700,13 +745,18 @@ export async function reconcileJob(db, { jobId, resolution, chargeAmount, operat
     const approval = db.prepare("SELECT * FROM approvals WHERE id = ?").get(job.approval_id);
 
     if (resolution === "failed_safe") {
+      if (chargeAmount !== undefined && chargeAmount !== 0) throw new DomainError("INVALID_INPUT", "A verified no-send result cannot carry a charge.", 400);
+      if (job.result_json) throw new DomainError("CONFLICT", "This job produced media. Reconcile its confirmed charge.", 409);
       db.prepare("UPDATE jobs SET state = 'FAILED_SAFE', finished_at = ?, version = version + 1 WHERE id = ?").run(now, jobId);
       db.prepare("INSERT INTO ledger_events(id, job_id, account_id, project_id, event_type, amount, certainty, evidence_json, created_at) VALUES(?, ?, ?, ?, 'release', ?, 'confirmed', ?, ?)").run(
         randomUUID(), jobId, job.account_id, job.project_id, approval.amount_cap, JSON.stringify({ operatorNote }), now
       );
     } else if (resolution === "failed_final") {
-      const amt = Number.isInteger(chargeAmount) ? chargeAmount : approval.amount_cap;
-      db.prepare("UPDATE jobs SET state = 'FAILED_FINAL', finished_at = ?, version = version + 1 WHERE id = ?").run(now, jobId);
+      if (!Number.isInteger(chargeAmount) || chargeAmount < 0) {
+        throw new DomainError("INVALID_INPUT", "Enter the verified non-negative charge amount.", 400);
+      }
+      const amt = chargeAmount;
+      db.prepare("UPDATE jobs SET state = ?, stage = ?, finished_at = ?, version = version + 1 WHERE id = ?").run(job.result_json ? "COMPLETE" : "FAILED_FINAL", job.result_json ? "complete" : "failed", now, jobId);
       db.prepare("INSERT INTO ledger_events(id, job_id, account_id, project_id, event_type, amount, certainty, evidence_json, created_at) VALUES(?, ?, ?, ?, 'charge', ?, 'confirmed', ?, ?)").run(
         randomUUID(), jobId, job.account_id, job.project_id, amt, JSON.stringify({ operatorNote }), now
       );

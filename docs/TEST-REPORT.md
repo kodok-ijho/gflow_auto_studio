@@ -15,7 +15,7 @@
 | P4 | G4 | 7 (`UC-P4-01`..`UC-P4-07`) | **PASS (7/7)** + G0–G3 reg | `0` | `docs/phase-reports/P4.md`, `docs/evidence/p4-gate-output.txt` |
 | P5 | G5 | 8 (`UC-P5-01`..`UC-P5-08`) | **PASS (8/8)** + G0–G4 reg | `0` | `docs/phase-reports/P5.md`, `docs/evidence/p5-gate-output.txt` |
 | **Total Mock (P0–P5)** | **G0–G5** | **53** | **PASS (53/53)** | **`0`** | `npm run gate:p5` |
-| P6 | G6A / G6B | 10 (`UC-P6-01`..`UC-P6-10`) | **NOT_RUN** | `0` | Awaiting manual login & per-feature operator consent |
+| P6 | G6A / G6B | 10 (`UC-P6-01`..`UC-P6-10`) | **G6A BLOCKED, G6B NOT_RUN** | `0` | [Read-only report](phase-reports/P6A.md) |
 
 ## 2. OS & Toolchain Verification Matrix
 
@@ -38,3 +38,11 @@
 | Local FFmpeg Timeline, Native Extend/Frame Chaining, Audio/SRT/VTT, Export | **PASS** | N/A (Local) | Real local FFmpeg verified (`8s+7s+7s=22s`, 16:9 & 9:16, original SHA-256 untouched) |
 | Guarded Loopback REST `/api/v1/*` + Stdio MCP `studio_*` (16 tools + 2 resources) | **PASS** | N/A (Local) | UI-only one-time nonces for spend/consent; 0 approve/spend/raw Flow Agent MCP tools; `@modelcontextprotocol/sdk` v1 (`^1.32.1`) |
 | Optional Local Kokoro TTS / Whisper Captions | **Graceful Disabled** | N/A (Local) | Clearly reported disabled when local models absent; core FFmpeg export unaffected |
+
+## Local regression on 1 December 2026
+
+- Linux x64, Node 24.22.3, FFmpeg 7.1.5. Syntax checks and contract typechecks passed.
+- The complete Node suite passed 60/60, including the actual stdio MCP entry point.
+- G5 and its G0–G4 regressions passed. [Gate output](evidence/p5-local-regression.txt)
+- G6A remains blocked and G6B remains unrun. [Read-only preflight](phase-reports/P6A.md)
+- Chromium headless at 390 × 844 with touch emulation passed Manual brief, proposal edit and single-shot refine, Apply, mock render, explicit take selection, trim, MP4 playback, and local MP4 import as an unreviewed take. No external requests. [Browser check](evidence/mobile-mock-validation.txt)

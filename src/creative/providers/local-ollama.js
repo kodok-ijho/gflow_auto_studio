@@ -40,13 +40,14 @@ export function createLocalOllamaCreativeAdapter({
     isLocal: true,
     isFlowAgent: false,
 
-    async generate({ brief, priorPlan = null, section = null, lockedFields = [], instructions = "", model, maxInputTokens = 16000, maxOutputTokens = 8000, now }) {
+    async generate({ brief, priorPlan = null, section = null, targetShotId = null, lockedFields = [], instructions = "", model, maxInputTokens = 16000, maxOutputTokens = 8000, now }) {
       const origin = assertLoopbackEndpoint(baseUrl);
       const chosenModel = model || models[0];
       const payload = canonicalizeJson({
         schema_version: 1,
         brief,
         ...(section ? { target_section: section } : {}),
+        ...(targetShotId ? { target_shot_id: targetShotId } : {}),
         ...(lockedFields?.length ? { locked_fields: lockedFields } : {}),
         ...(instructions ? { instructions } : {}),
         ...(priorPlan ? { prior_plan: priorPlan } : {})

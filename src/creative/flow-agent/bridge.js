@@ -1,5 +1,6 @@
+import { strictParseJsonObject } from "../canonical-json.js";
 import { DomainError, nowIso } from "../../domain/errors.js";
-import { acquireAccountLease, releaseAccountLease } from "../../infrastructure/lease.js";
+import { acquireAccountLease, assertAccountLease, releaseAccountLease } from "../../infrastructure/lease.js";
 import {
   FLOW_AGENT_MODEL_MARKER,
   FLOW_AGENT_REASON_CODES,
@@ -9,13 +10,6 @@ import {
   validateFlowAgentContext
 } from "./policy.js";
 import { getAccountBlockStatus, transitionFlowAgentSideEffect } from "./store.js";
-
-function extractJsonObject(rawText) {
-  const trimmed = String(rawText || "").trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
-  return JSON.parse(candidate);
-}
 
 export function createFlowAgentBridgeAdapter({
   db,
@@ -30,6 +24,10 @@ export function createFlowAgentBridgeAdapter({
     requiresRemoteConsent: true,
     isLocal: false,
     isFlowAgent: true,
+
+    previewRequest(request) {
+      return { text: composeFlowAgentPlanningPrompt({ ...request, maxInputChars: request.flowAgentContext?.maxInputChars }).text };
+    },
 
     async inspectReadiness({ accountId, expectedContext = null }) {
       const blockStatus = accountId ? getAccountBlockStatus(db, accountId) : { blocked: false };
@@ -80,7 +78,9 @@ export function createFlowAgentBridgeAdapter({
       brief,
       priorPlan = null,
       section = null,
+      targetShotId = null,
       lockedFields = [],
+      instructions = "",
       flowAgentContext,
       now = nowIso()
     }) {
@@ -131,10 +131,11 @@ export function createFlowAgentBridgeAdapter({
 
       // Shared global account lease across all renderers and Flow Agent
       const ownerId = `flow-agent:${run.id}`;
+      const leaseClock = Date.now();
       const lease = acquireAccountLease(db, {
         accountId: flowAgentContext.accountId,
         ownerId,
-        ttlMs: defaultLeaseTtlMs,
+        ttlSec: Math.max(1, Math.ceil(defaultLeaseTtlMs / 1000)),
         now
       });
 
@@ -165,9 +166,13 @@ export function createFlowAgentBridgeAdapter({
           schemaVersion: 1,
           priorPlan,
           section,
+          targetShotId,
           lockedFields,
+          instructions,
           maxInputChars: flowAgentContext.maxInputChars
         });
+
+        assertAccountLease(db, lease, new Date(Date.parse(now) + Date.now() - leaseClock).toISOString());
 
         // Durable intent persisted BEFORE sending to UI transport
         transitionFlowAgentSideEffect(db, {
@@ -298,7 +303,7 @@ export function createFlowAgentBridgeAdapter({
 
         let parsed;
         try {
-          parsed = extractJsonObject(event.text);
+          parsed = strictParseJsonObject(event.text, flowAgentContext.maxResponseChars);
         } catch (parseErr) {
           transitionFlowAgentSideEffect(db, {
             runId: run.id,

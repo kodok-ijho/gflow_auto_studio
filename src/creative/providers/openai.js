@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
 import { DomainError } from "../../domain/errors.js";
-import { canonicalizeJson } from "../canonical-json.js";
+import { canonicalizeJson, strictParseJsonObject } from "../canonical-json.js";
 import { redactSensitive } from "../../infrastructure/redact.js";
+
+const STORY_PLAN_SCHEMA = JSON.parse(readFileSync(new URL("../../../contracts/story-plan.schema.json", import.meta.url), "utf8"));
 
 function buildPlanningSystemPrompt() {
   return [
@@ -13,28 +16,24 @@ function buildPlanningSystemPrompt() {
   ].join(" ");
 }
 
-function buildUserPayload({ brief, priorPlan, section, lockedFields, instructions }) {
+function buildUserPayload({ brief, priorPlan, section, targetShotId, lockedFields, instructions }) {
   return canonicalizeJson({
     schema_version: 1,
+    story_plan_schema: STORY_PLAN_SCHEMA,
     brief,
     ...(section ? { target_section: section } : {}),
+    ...(targetShotId ? { target_shot_id: targetShotId } : {}),
     ...(lockedFields?.length ? { locked_fields: lockedFields } : {}),
     ...(instructions ? { instructions } : {}),
     ...(priorPlan ? { prior_plan: priorPlan } : {})
   });
 }
 
-function parseJsonStrict(text) {
-  const trimmed = String(text || "").trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
-  return JSON.parse(candidate);
-}
-
 export function createOpenAiCreativeAdapter({
   env = process.env,
   clientFactory = null,
   logger = null,
+  enabled = true,
   models = ["gpt-4o-mini", "gpt-4.1-mini"]
 } = {}) {
   return {
@@ -43,16 +42,21 @@ export function createOpenAiCreativeAdapter({
     requiresRemoteConsent: true,
     isLocal: false,
     isFlowAgent: false,
+    enabled,
 
-    async generate({ brief, priorPlan = null, section = null, lockedFields = [], instructions = "", model, maxInputTokens = 16000, maxOutputTokens = 8000, now }) {
+    previewRequest(request) {
+      return { messages: [{ role: "system", content: buildPlanningSystemPrompt() }, { role: "user", content: buildUserPayload(request) }] };
+    },
+
+    async generate({ brief, priorPlan = null, section = null, targetShotId = null, lockedFields = [], instructions = "", model, maxInputTokens = 16000, maxOutputTokens = 8000, now }) {
+      if (!enabled) throw new DomainError("PROVIDER_DISABLED", "Cloud planning is disabled in mock mode.", 422);
       const apiKey = (env.OPENAI_API_KEY || "").trim();
       if (!apiKey && !clientFactory) {
         throw new DomainError("PROVIDER_UNCONFIGURED", "OPENAI_API_KEY is not configured in operator environment.", 422);
       }
 
-      const systemPrompt = buildPlanningSystemPrompt();
-      const userContent = buildUserPayload({ brief, priorPlan, section, lockedFields, instructions });
-      const estInputTokens = Math.ceil((systemPrompt.length + userContent.length) / 4);
+      const { messages } = this.previewRequest({ brief, priorPlan, section, targetShotId, lockedFields, instructions });
+      const estInputTokens = Math.ceil(messages.reduce((length, message) => length + message.content.length, 0) / 4);
       if (estInputTokens > maxInputTokens) {
         throw new DomainError("LOCAL_INPUT_LIMIT_EXCEEDED", `Estimated input tokens (${estInputTokens}) exceeds cap (${maxInputTokens}).`, 422);
       }
@@ -77,16 +81,13 @@ export function createOpenAiCreativeAdapter({
 
         const resp = await client.chat.completions.create({
           model: chosenModel,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userContent }
-          ],
+          messages,
           response_format: { type: "json_object" },
           max_completion_tokens: maxOutputTokens
         });
 
         const text = resp?.choices?.[0]?.message?.content || "";
-        const rawStructuredJson = parseJsonStrict(text);
+        const rawStructuredJson = strictParseJsonObject(text);
         const usage = {
           status: resp?.usage ? "reported" : "estimated",
           inputTokens: resp?.usage?.prompt_tokens ?? estInputTokens,

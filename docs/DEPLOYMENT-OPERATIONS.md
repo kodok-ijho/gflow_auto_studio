@@ -7,7 +7,7 @@ App runs on user's PC/laptop; binding loopback port 8765 proposed; if existing s
 Development Agent:
 - Clone repo target kodok-ijho/gflow_auto_studio dan import source upstream sesuai commit DECISIONS-SOURCES tanpa menghapus dokumentasi (documents-first; bukan fork lengkap saat baseline docs). Review lock and upstream npm scripts, install with npm ci. Select compatible Node >=22, Python >=3.11, SQLite driver and FFmpeg/ffprobe, record tested versions. Check licenses/platform packages. 
 - Install gflow-cli 0.108.0 in isolated venv using verified release (example: python -m venv .venv; use pip within venv to install gflow-cli==0.108.0), verify actual version/help and hashes; avoid global conflict. Do not install unknown package from prompt.
-- Implement `npm run dev` / `npm run studio` to launch local panel plus controller, `npm run doctor` for read-only diagnostics; names target, `studio` upstream already present. Mock mode default; fixture copy from examples. `npm run check` baseline + test commands. If gflow missing, still start in mock.
+- Use `npm run studio` to launch the local panel and controller, and `npm run doctor` for read-only diagnostics. Confirm the loopback URL printed by the launcher. Mock mode default; fixture copy from examples. `npm run check` baseline + test commands. If gflow missing, still start in mock.
 Operator:
 1) Install supported runtimes from trusted sources; choose workspace path with sufficient disk, run doctor.
 2) Open localhost, create project and test mock.
@@ -76,3 +76,9 @@ Default `STUDIO_CREATIVE_PROVIDER=mock`, no Google login/API key. Configurable p
 - P0 audit reference repo commit/license, dependencies and UI chat/response protocol; no third-party raw tools in MCP registry/agent. P6 read-only preflight then two independently consented text queries (plan and scoped refinement). If UI does not guarantee no-media path or structured response validation fails, leave disabled. Use Manual/Hybrid local editor or prompt copy/paste import; alternative remote provider only after explicit selection.
 - Quota limit → show observed status; do not retry/switch account. Expired or challenged session → stop, user logs in manually, revalidate; not auto-retry attempted message. Unsafe/changed confirmation → block, operator fixes via normal UI. Pending approval/unexpected media → no approval, block account, inspect history/credit evidence and reconcile before render. Any evidence unavailable stays blocked. 
 - Report matrix: account alias (redacted), Flow UI/provider/bridge version, session/project binding verification, policy/guard evidence, query limit observed or unknown, validated response/refine and no media/charge evidence, status and reason. No login or real query needed for mock P0–P5. Never claim ready solely from reference README.
+
+## Mock and MCP operation
+
+The panel creates playable synthetic MP4 takes by default. Use `FLOW_STUDIO_NO_OPEN=1` to skip launching a desktop browser. `STUDIO_PORT` selects the panel port and `FLOW_STUDIO_PORT` remains an alias. Set `STUDIO_MCP_EDIT_PROJECTS` on the process that owns the panel to a comma-separated list of project IDs before granting MCP write tools permission to edit.
+
+G6A diagnostics use the pinned wheel and can check a specific signed-in profile through `GFLOW_PREFLIGHT_PROFILE`. A verified CLI session alone does not mark the Studio account or project as verified. `npm run p6:live` offers read-only diagnostics and directs G6B reviews to Studio controllers. See [P6A](phase-reports/P6A.md).

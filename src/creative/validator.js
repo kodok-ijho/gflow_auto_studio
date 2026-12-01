@@ -80,7 +80,7 @@ function checkStringsSafe(value, path, errors) {
   }
 }
 
-export function validateStoryPlan(plan, { brief, priorPlan = null, lockedFields = [], allowedScope = null } = {}) {
+export function validateStoryPlan(plan, { brief, priorPlan = null, lockedFields = [], allowedScope = null, targetShotId = null } = {}) {
   const errors = [];
 
   if (!validateSchemaFn(plan)) {
@@ -228,6 +228,15 @@ export function validateStoryPlan(plan, { brief, priorPlan = null, lockedFields 
           path: `/${lockedKey}`,
           message: `Locked field '${lockedKey}' was modified during refinement.`
         });
+      }
+    }
+    if (targetShotId) {
+      const mask = (value) => value.scenes.map((scene) => ({
+        ...scene,
+        shots: scene.shots.map((shot) => shot.id === targetShotId ? { id: targetShotId } : shot)
+      }));
+      if (canonicalizeJson(mask(plan)) !== canonicalizeJson(mask(priorPlan))) {
+        errors.push({ code: "outside_scope", path: "/scenes", message: "Only the selected shot can change." });
       }
     }
     if (allowedScope && allowedScope.length > 0) {

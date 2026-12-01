@@ -1,0 +1,1 @@
+PASS: 390×844 touch viewport, manual brief, mock plan, edit/refine, apply, render, unselected exclusion, selected-shot refinement, selected trim, playable MP4, local MP4 as unreviewed take. Zero external requests.

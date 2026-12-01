@@ -42,7 +42,7 @@ Traceability links PRD to ROADMAP task and TESTING-QA acceptance. IDs stable; ex
 | NFR-11 | AGENTS; TESTING-QA | T01/T02/T15 | QA-29 |
 
 ## Phase validation
-Use case per phase menghubungkan QA IDs dengan phase gate; lihat [PHASE-EXIT-TESTS.md](PHASE-EXIT-TESTS.md) dan ../contracts/phase-gates.json. Seluruh Phase **P0–P5 (`G0`–`G5`: 53/53 mock UCs)** telah diimplementasikan dan lulus pada mode mock/offline (`docs/phase-reports/P0.md` s.d. `P5.md`, `docs/TEST-REPORT.md`); Phase **P6 (`G6A`/`G6B`)** tetap `NOT_RUN` dan seluruh kapabilitas live provider tetap `NOT_LIVETESTED`.
+Use case per phase menghubungkan QA IDs dengan phase gate; lihat [PHASE-EXIT-TESTS.md](PHASE-EXIT-TESTS.md) dan ../contracts/phase-gates.json. Seluruh Phase **P0–P5 (`G0`–`G5`: 53/53 mock UCs)** telah diimplementasikan dan lulus pada mode mock/offline (`docs/phase-reports/P0.md` s.d. `P5.md`, `docs/TEST-REPORT.md`); Phase **P6** mencatat `G6A BLOCKED` dan `G6B NOT_RUN` dan seluruh kapabilitas live provider tetap `NOT_LIVETESTED`.
 
 ## Phase P0 Implementation & Evidence Records
 
@@ -118,7 +118,7 @@ Task: T14/T15/T23/T30 (FR-15, FR-16, FR-17, FR-18, FR-19, FR-22, FR-23, FR-24, F
 Spec status: SPECIFIED
 Implementation status: IMPLEMENTED
 Mock evidence: npm run gate:p5 (PASS; 53/53 mock UCs across G0-G5; guarded studio_* MCP server with 16 tools + 2 resources & zero approve/spend/raw Flow Agent tools, REST/MCP parity + SSE reconnect + Idempotency-Key, full mock brief-to-MP4 E2E + unified Flow Agent offline & adversarial suite, security adversarial suite, crash/backup/drift recovery, npm run doctor, docs/TEST-REPORT.md)
-Live evidence: NOT_LIVETESTED (Phase P6 G6A/G6B NOT_RUN — awaiting manual operator login and separate per-feature consent)
+Live evidence: NOT_LIVETESTED (G6A BLOCKED and G6B NOT_RUN, awaiting verified binding, quote, safeguards and consent)
 ```
 
 ## Status/evidence template for implementers

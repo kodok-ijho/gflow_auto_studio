@@ -46,12 +46,15 @@ export function updateProject(db, projectId, { title, aspect, targetMs, budgetCr
     if (expectedVersion !== undefined && existing.version !== expectedVersion) {
       throw new DomainError("CONFLICT", `Stale project version: expected ${expectedVersion}, actual ${existing.version}.`, 409);
     }
-    const nextTitle = title !== undefined ? title.trim() : existing.title;
+    const nextTitle = title !== undefined && typeof title !== "string" ? "" : title?.trim() ?? existing.title;
     if (!nextTitle) throw new DomainError("INVALID_INPUT", "Project title cannot be empty.", 400);
     const nextAspect = aspect ?? existing.aspect;
     const nextTarget = targetMs !== undefined ? targetMs : existing.target_ms;
     const nextBudget = budgetCredits !== undefined ? budgetCredits : existing.budget_credits;
     const nextScript = script !== undefined ? script : existing.script;
+    if (nextBudget !== null && (!Number.isSafeInteger(nextBudget) || nextBudget < 0)) {
+      throw new DomainError("INVALID_INPUT", "Project budget must be a non-negative integer or null.", 400);
+    }
     const ts = nowIso();
 
     const info = db

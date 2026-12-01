@@ -207,6 +207,13 @@ test("UC-P3-08, UC-P3-09, UC-P3-10, UC-P3-11: AI Story Studio brief-to-apply, lo
     const accAfter = await srv.req("/api/v1/accounts");
     assert.equal(accAfter.json.accounts[0].block_status.blocked, true);
 
+    const missingCharge = await srv.req(`/api/v1/creative-runs/${faPrep.json.run.id}/reconcile`, {
+      method: "POST",
+      body: { operator_note: "The charge is still unknown." }
+    });
+    assert.equal(missingCharge.status, 400);
+    assert.equal((await srv.req("/api/v1/accounts")).json.accounts[0].block_status.blocked, true);
+
     // Reconcile clears block
     const recRes = await srv.req(`/api/v1/creative-runs/${faPrep.json.run.id}/reconcile`, {
       method: "POST",

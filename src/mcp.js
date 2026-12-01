@@ -11,7 +11,7 @@ import { loadStudioConfig } from "./infrastructure/config.js";
 import { UPSTREAM_ROUTE_INVENTORY, evaluateUpstreamRouteAccess } from "./infrastructure/route-guard.js";
 import { assertNoForbiddenMcpTools } from "./creative/flow-agent/policy.js";
 import { createStudioMcpServer, STUDIO_MCP_TOOL_NAMES } from "./api/mcp-studio.js";
-import { ownerGone, remoteStudio, startServer } from "./server.js";
+import { callStudioMcp, startServer } from "./server.js";
 
 export { createStudioMcpServer, STUDIO_MCP_TOOL_NAMES };
 
@@ -114,25 +114,12 @@ export function createGuardedMcpServer({ config = loadStudioConfig(), callOperat
 
 async function startMcpCli() {
   const config = loadStudioConfig();
-  const local = new Studio();
-  const remote = remoteStudio();
-  let studio = local;
-  const claim = async () => {
-    studio = (await startServer(local, { config, onHandover: () => (studio = remote) })) === "client" ? remote : local;
-  };
-  await claim();
+  const { role, url } = await startServer(new Studio(), { config });
+  if (role === "none") throw new Error(`Could not start or connect to the local Studio at ${url}.`);
 
-  async function call(operation, args) {
-    try {
-      return await studio[operation](args);
-    } catch (err) {
-      if (studio !== remote || !(await ownerGone())) throw err;
-      await claim();
-      return studio[operation](args);
-    }
-  }
-
-  const { server } = createGuardedMcpServer({ config, callOperation: call });
+  const { server } = createStudioMcpServer({
+    invokeTool: (name, args) => callStudioMcp(url, name, args)
+  });
   await server.connect(new StdioServerTransport());
 }
 

@@ -1,6 +1,6 @@
-# Documentation validation — v1.3
+# Documentation validation — v1.3 baseline
 
-Date: 29 November 2026. Documentation and reference contracts only; no application code or live integration delivered.
+This historical report covers the 29 November 2026 documentation baseline. Current application evidence is recorded in [TEST-REPORT.md](docs/TEST-REPORT.md) and the [phase reports](docs/phase-reports/).
 
 ## Static checks
 - 36 PRD requirements, 31 roadmap task IDs, 43 QA IDs and 63 unique phase-exit use-case IDs aligned with traceability and manifest; local Markdown links checked.

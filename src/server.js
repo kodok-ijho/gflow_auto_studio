@@ -7,13 +7,14 @@ import { createServer } from "node:http";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { HOME, OUT, PORT, TOKEN_FILE, UPLOAD_DIR } from "./config.js";
+import { HOME, OUT, UPLOAD_DIR } from "./config.js";
 import { shapes } from "./core.js";
 import { loadStudioConfig } from "./infrastructure/config.js";
 import { redactSensitive } from "./infrastructure/redact.js";
 import { evaluateUpstreamRouteAccess, isLoopbackHostHeader, isLoopbackOriginHeader } from "./infrastructure/route-guard.js";
 import { createStudioRuntime } from "./api/runtime.js";
 import { createRestV1Handler } from "./api/rest-v1.js";
+import { createStudioMcpServer } from "./api/mcp-studio.js";
 
 const NAME = "flow-studio";
 const STUDIO_DIR = fileURLToPath(new URL("../studio/", import.meta.url));
@@ -102,11 +103,11 @@ function buildV1Health(studio, config) {
     mode: config.mode,
     version: VERSION,
     busy: busy(studio),
-    paid_paths_enabled: config.mode === "live" && (config.enableGflow || config.enableLegacy),
+    paid_paths_enabled: false,
     gflow: {
       enabled: config.enableGflow,
-      ready: config.enableGflow && gflowPresent,
-      reason: config.enableGflow ? (gflowPresent ? "configured" : "binary_not_found") : "disabled_in_mock",
+      ready: false,
+      reason: config.enableGflow ? (gflowPresent ? "requires_verified_account_and_quote" : "binary_not_found") : "disabled_in_mock",
     },
     legacy: {
       enabled: config.enableLegacy,
@@ -131,11 +132,20 @@ function buildV1Health(studio, config) {
 
 export function createStudioHttpServer({ studio, config = loadStudioConfig(), runtime = null, onHandover = () => {}, token = randomBytes(32).toString("hex") }) {
   let activeRuntime = runtime;
+  let studioMcp;
   let restV1Handler = activeRuntime ? createRestV1Handler({ runtime: activeRuntime, send, sendError, readBody: body }) : null;
+
+  function hasActiveWork() {
+    return busy(studio) || Boolean(activeRuntime?.db.prepare(`
+      SELECT 1 FROM jobs WHERE state IN ('QUEUED','RUNNING','SUBMITTING','SUBMITTED','DOWNLOADING')
+      UNION ALL SELECT 1 FROM creative_runs WHERE state IN ('RUNNING','VALIDATING')
+      LIMIT 1
+    `).get());
+  }
 
   function ensureRestHandler() {
     if (!restV1Handler) {
-      activeRuntime = createStudioRuntime({ config });
+      activeRuntime = createStudioRuntime({ config, mockEngineOptions: { syntheticVideoRealFfmpeg: process.env.STUDIO_MOCK_REAL_VIDEO !== "0" } });
       restV1Handler = createRestV1Handler({ runtime: activeRuntime, send, sendError, readBody: body });
     }
     return restV1Handler;
@@ -156,7 +166,7 @@ export function createStudioHttpServer({ studio, config = loadStudioConfig(), ru
       const url = new URL(req.url ?? "/", `http://${safeHostForUrl}`);
 
       if (req.method === "GET" && url.pathname === "/api/health") {
-        return send(res, 200, { name: NAME, version: VERSION, mode: config.mode, busy: busy(studio) }, requestId);
+        return send(res, 200, { name: NAME, version: VERSION, mode: config.mode, busy: hasActiveWork() }, requestId);
       }
       if (req.method === "GET" && url.pathname === "/api/v1/health") {
         return send(res, 200, buildV1Health(studio, config), requestId);
@@ -184,6 +194,25 @@ export function createStudioHttpServer({ studio, config = loadStudioConfig(), ru
         return sendError(res, 401, "UNAUTHORIZED", "Missing or invalid local session token. Reload the panel.", requestId);
       }
 
+      if (req.method === "POST" && url.pathname === "/internal/studio-mcp") {
+        ensureRestHandler();
+        if (!studioMcp) {
+          const allowedProjectIds = (process.env.STUDIO_MCP_EDIT_PROJECTS || "").split(",").map((id) => id.trim()).filter(Boolean);
+          studioMcp = createStudioMcpServer({
+            runtime: activeRuntime,
+            allowEdit: allowedProjectIds.length > 0,
+            allowedProjectIds,
+            uiBaseUrl: studioUrl(config.host, server.address().port)
+          });
+        }
+        const { name, args } = JSON.parse((await body(req, 2 * 1024 * 1024)).toString());
+        try {
+          return send(res, 200, redactSensitive(await studioMcp.callTool(name, args)), requestId);
+        } catch (err) {
+          return sendError(res, err.status ?? 400, err.code ?? "MCP_ERROR", err.message, requestId);
+        }
+      }
+
       // Mount authoritative v1 REST API (shares ProductionController, CreativeController & SQLite store)
       if (url.pathname.startsWith("/api/v1/")) {
         const handled = await ensureRestHandler()(req, res, url, requestId);
@@ -201,7 +230,7 @@ export function createStudioHttpServer({ studio, config = loadStudioConfig(), ru
       }
 
       if (req.method === "POST" && url.pathname === "/api/handover") {
-        if (busy(studio)) return send(res, 200, { ok: false, reason: "The queue is not empty." }, requestId);
+        if (hasActiveWork()) return send(res, 200, { ok: false, reason: "The queue is not empty." }, requestId);
         send(res, 200, { ok: true }, requestId);
         server.close();
         server.closeAllConnections();
@@ -246,18 +275,28 @@ export function createStudioHttpServer({ studio, config = loadStudioConfig(), ru
     }
   });
 
+  if (!runtime) server.once("close", () => activeRuntime?.close());
   return { server, token, config };
 }
 
-async function health() {
-  return fetch(`http://127.0.0.1:${PORT}/api/health`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json(), () => null);
+function studioUrl(host, port) {
+  return `http://${host === "::1" ? "[::1]" : host}:${port}`;
 }
 
-async function requestHandover() {
+async function health(url) {
+  return fetch(`${url}/api/health`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json(), () => null);
+}
+
+function tokenPath(url) {
+  const port = new URL(url).port || "80";
+  return join(HOME, port === "8791" ? "token" : `token-${port}`);
+}
+
+async function requestHandover(url) {
   try {
-    const res = await fetch(`http://127.0.0.1:${PORT}/api/handover`, {
+    const res = await fetch(`${url}/api/handover`, {
       method: "POST",
-      headers: { "x-flow-token": readFileSync(TOKEN_FILE, "utf8").trim() },
+      headers: { "x-flow-token": readFileSync(tokenPath(url), "utf8").trim() },
       signal: AbortSignal.timeout(5000),
     });
     return res.ok && (await res.json()).ok === true;
@@ -267,56 +306,52 @@ async function requestHandover() {
 }
 
 export async function startServer(studio, { onHandover = () => {}, config = loadStudioConfig() } = {}) {
-  mkdirSync(UPLOAD_DIR, { recursive: true });
   const { server, token } = createStudioHttpServer({ studio, config, onHandover });
-  const bindHost = config.host;
-  const bindPort = process.env.STUDIO_PORT ? config.port : PORT;
+  const url = studioUrl(config.host, config.port);
 
-  const listen = () =>
-    new Promise((ok) => {
-      server.once("error", () => ok(false));
-      server.listen(bindPort, bindHost, () => ok(true));
+  const listen = () => new Promise((ok) => {
+    const failed = () => ok(false);
+    server.once("error", failed);
+    server.listen(config.port, config.host, () => {
+      server.off("error", failed);
+      ok(true);
     });
+  });
   const own = () => {
+    const actualUrl = studioUrl(config.host, server.address().port);
     mkdirSync(HOME, { recursive: true });
-    writeFileSync(TOKEN_FILE, token, { mode: 0o600 });
-    return "owner";
+    writeFileSync(tokenPath(actualUrl), token, { mode: 0o600 });
+    return { role: "owner", url: actualUrl };
   };
   if (await listen()) return own();
   for (let attempt = 0; attempt < 6; attempt++) {
-    const other = await health();
+    const other = await health(url);
     if (other?.name === NAME) {
-      if (typeof other.version === "number" && other.version < VERSION && !other.busy && (await requestHandover())) {
+      if (typeof other.version === "number" && other.version < VERSION && !other.busy && await requestHandover(url)) {
         for (let i = 0; i < 10; i++) {
           if (await listen()) return own();
           await new Promise((r) => setTimeout(r, 300));
         }
       }
-      return "client";
+      return { role: "client", url };
     }
-    if (other) return "none";
+    if (other || config.port === 0) break;
     await new Promise((r) => setTimeout(r, 1500));
   }
-  return "client";
+  return { role: "none", url };
 }
 
-export async function ownerGone() {
-  return (await health()) === null;
-}
-
-async function forward(method, args) {
-  const res = await fetch(`http://127.0.0.1:${PORT}/api/${method}`, {
+export async function callStudioMcp(url, name, args) {
+  const res = await fetch(`${url}/internal/studio-mcp`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-flow-token": readFileSync(TOKEN_FILE, "utf8").trim() },
-    body: JSON.stringify(args ?? {}),
+    headers: { "content-type": "application/json", "x-flow-token": readFileSync(tokenPath(url), "utf8").trim() },
+    body: JSON.stringify({ name, args })
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message ?? data.error ?? `The Flow Studio process that owns Flow answered ${res.status}.`);
+  if (!res.ok) {
+    const error = new Error(data.error?.message ?? `Studio MCP request failed with HTTP ${res.status}.`);
+    error.code = data.error?.code;
+    throw error;
+  }
   return data;
-}
-
-export function remoteStudio() {
-  return new Proxy({}, {
-    get: (_, method) => (args) => (method === "wait" ? forward("wait", { ...args, timeout_seconds: Math.min(args?.timeout_seconds ?? 40, 60) }) : forward(method, args)),
-  });
 }

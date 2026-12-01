@@ -6,7 +6,7 @@ import { createWorkspaceBackup } from "../infrastructure/backup.js";
 import { archiveProject, createProject, getProject, listProjects, restoreProject, updateProject } from "../domain/projects.js";
 import { createScene, createShot, duplicateShot, getBoard, patchShot, reorderShots } from "../domain/boards.js";
 import { attachCharacterRef, createCharacter, ingestAssetBuffer, resolveWorkspacePath } from "../domain/assets.js";
-import { listTakesForShot, reviewTake, selectTake } from "../domain/takes.js";
+import { importTake, listTakesForShot, reviewTake, selectTake } from "../domain/takes.js";
 import { prepareFrameChainDraft, validateNativeExtendSource } from "../domain/continuity.js";
 import { assembleContinuityClips, createTimelineVersion, getTimeline } from "../domain/timeline.js";
 import { exportTimeline } from "../media/exporter.js";
@@ -21,6 +21,7 @@ import {
 } from "../domain/production-controller.js";
 import { createStoryBrief, listStoryBriefs } from "../creative/briefs.js";
 import { applyStoryProposal, createStoryProposal, listStoryProposals } from "../creative/proposals.js";
+import { composeFlowAgentPlanningPrompt } from "../creative/flow-agent/policy.js";
 import { getAccountBlockStatus, reconcileFlowAgentRun } from "../creative/flow-agent/store.js";
 import { sha256Canonical } from "../creative/canonical-json.js";
 import { redactSensitive } from "../infrastructure/redact.js";
@@ -180,7 +181,7 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
             title: payload.title,
             aspect: payload.aspect,
             targetMs: payload.target_ms ?? payload.targetMs,
-            budgetCredits: payload.budget_credits ?? payload.budgetCredits,
+            budgetCredits: Object.hasOwn(payload, "budget_credits") ? payload.budget_credits : payload.budgetCredits,
             script: payload.script,
             expectedVersion
           });
@@ -296,6 +297,17 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
         return send(res, 200, { takes: listTakesForShot(db, shotId) }, requestId), true;
       }
 
+      m = pathname.match(/^\/api\/v1\/shots\/([^/]+)\/import-take$/);
+      if (method === "POST" && m) {
+        const payload = parseJsonBody(await readBody(req, 64 * 1024));
+        const take = importTake(db, {
+          shotId: decodeURIComponent(m[1]),
+          assetId: payload.asset_id,
+          expectedShotVersion: parseIfMatch(req.headers, payload.expected_shot_version)
+        });
+        return send(res, 201, { take }, requestId), true;
+      }
+
       // POST /api/v1/shots/:id/extract-last-frame (Frame Chaining draft)
       m = pathname.match(/^\/api\/v1\/shots\/([^/]+)\/extract-last-frame$/);
       if (method === "POST" && m) {
@@ -312,16 +324,16 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
       }
 
       // POST /api/v1/takes/:id/select & PATCH /api/v1/takes/:id/review
-      m = pathname.match(/^\/api\/v1\/takes\/([^/]+)\/(select|review)$/);
+      m = pathname.match(/^\/api\/v1\/takes\/([^/]+)\/(select|unselect|review)$/);
       if (m) {
         const takeId = decodeURIComponent(m[1]);
         const payload = parseJsonBody(await readBody(req, 64 * 1024));
-        if (method === "POST" && m[2] === "select") {
+        if (method === "POST" && (m[2] === "select" || m[2] === "unselect")) {
           const take = db.prepare("SELECT * FROM takes WHERE id = ?").get(takeId);
           if (!take) throw new DomainError("NOT_FOUND", `Take '${takeId}' not found.`, 404);
           const expectedShotVersion = parseIfMatch(req.headers, payload.expected_shot_version ?? payload.expected_version);
-          const shot = selectTake(db, { shotId: take.shot_id, takeId, expectedShotVersion });
-          eventBus.publish({ type: "take.selected", entityId: shot.id, entityVersion: shot.version, summary: { take_id: takeId } });
+          const shot = selectTake(db, { shotId: take.shot_id, takeId, expectedShotVersion, unselect: m[2] === "unselect" });
+          eventBus.publish({ type: m[2] === "unselect" ? "take.unselected" : "take.selected", entityId: shot.id, entityVersion: shot.version, summary: { take_id: takeId } });
           return send(res, 200, { shot }, requestId), true;
         }
         if (method === "PATCH" && m[2] === "review") {
@@ -348,18 +360,23 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
         }
         if (method === "POST") {
           const ct = String(req.headers["content-type"] || "");
+          const isJson = ct.includes("application/json");
+          const limit = Math.min(runtime.config.maxUploadMb * 1024 * 1024, (isJson ? 32 : 50) * 1024 * 1024);
+          if (Number(req.headers["content-length"]) > limit) {
+            throw new DomainError("FILE_TOO_LARGE", `Upload limit is ${Math.floor(limit / 1024 / 1024)} MiB for this request.`, 413);
+          }
           let buffer;
           let filename = url.searchParams.get("filename") || "upload.bin";
           let declaredMime = url.searchParams.get("mime") || "";
-          if (ct.includes("application/json")) {
-            const payload = parseJsonBody(await readBody(req, 32 * 1024 * 1024));
+          if (isJson) {
+            const payload = parseJsonBody(await readBody(req, limit));
             if (!payload.content_base64) throw new DomainError("INVALID_INPUT", "content_base64 is required.", 400);
             buffer = Buffer.from(payload.content_base64, "base64");
             filename = payload.filename || filename;
             declaredMime = payload.mime || declaredMime;
           } else {
-            buffer = await readBody(req, 50 * 1024 * 1024);
-            declaredMime = declaredMime || ct.split(";")[0].trim();
+            buffer = await readBody(req, limit);
+            declaredMime ||= ct.startsWith("application/octet-stream") ? "" : ct.split(";")[0].trim();
           }
           const result = ingestAssetBuffer(db, { workspaceRoot, projectId, buffer, filename, declaredMime, origin: "import" });
           return send(res, result.deduplicated ? 200 : 201, result, requestId), true;
@@ -442,7 +459,13 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
         const engine = payload.engine || "mock";
         const accountId = payload.account_id || "acc-mock-local";
         const profileKey = payload.profile_key || `profile-${engine}`;
-        const externalProjectId = payload.external_project_id || `${engine}-proj-${projectId.slice(0, 8)}`;
+        const externalProjectId = payload.external_project_id || (engine === "mock" ? `mock-proj-${projectId.slice(0, 8)}` : null);
+        const account = db.prepare("SELECT state FROM accounts WHERE id = ?").get(accountId);
+        if (!account || account.state === "locked" || !externalProjectId || (engine !== "mock" && account.state === "mock")) {
+          throw new DomainError("INVALID_BINDING", "Choose a valid account and explicit Flow project.", 422);
+        }
+        const status = await engineRouter.sessionStatus({ id: bindingId, projectId, accountId, engine, profileKey, externalProjectId });
+        if (!status.ready || !status.accountMatches) throw new DomainError("UNVERIFIED_BINDING", "The provider did not verify this account and project.", 422);
         db.prepare(
           "INSERT INTO provider_projects(id, project_id, account_id, engine, profile_key, external_project_id, verified_at) VALUES(?, ?, ?, ?, ?, ?, ?)"
         ).run(bindingId, projectId, accountId, engine, profileKey, externalProjectId, nowIso());
@@ -492,7 +515,7 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
           count: payload.count ?? 1,
           inputs: payload.inputs ?? [],
           source: payload.source ?? null,
-          approvalTtlSec: payload.approval_ttl_sec ?? 300
+          approvalTtlSec: runtime.config.approvalTtlSec
         });
         return send(res, 201, {
           plan,
@@ -500,6 +523,13 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
           max_credits: plan.quote_amount,
           warnings: []
         }, requestId), true;
+      }
+
+      m = pathname.match(/^\/api\/v1\/render-plans\/([^/]+)$/);
+      if (method === "GET" && m) {
+        const plan = db.prepare("SELECT * FROM render_plans WHERE id = ?").get(decodeURIComponent(m[1]));
+        if (!plan) throw new DomainError("NOT_FOUND", "Render plan not found.", 404);
+        return send(res, 200, { plan, quote: JSON.parse(plan.quote_json), max_credits: plan.quote_amount }, requestId), true;
       }
 
       // POST /api/v1/render-plans/:id/approve (UI-only with one-time nonce!)
@@ -560,15 +590,18 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
         const action = m[2];
         const payload = parseJsonBody(await readBody(req, 64 * 1024));
         if (action === "run") {
+          if (!isInteractiveUi) throw new DomainError("UI_SESSION_REQUIRED", "Only the operator can start an approved render.", 403);
           const out = await executeQueuedJob(db, { router: engineRouter, workspaceRoot, jobId });
           eventBus.publish({ type: "job.updated", entityId: out.job.id, entityVersion: out.job.version, summary: { state: out.job.state } });
           return send(res, 200, out, requestId), true;
         }
         if (action === "cancel") {
           const job = cancelJob(db, { jobId });
+          eventBus.publish({ type: "job.updated", entityId: job.id, entityVersion: job.version, summary: { state: job.state } });
           return send(res, 200, { job }, requestId), true;
         }
         if (action === "reconcile") {
+          if (!isInteractiveUi) throw new DomainError("UI_SESSION_REQUIRED", "Reconciliation requires operator review.", 403);
           const out = await reconcileJob(db, {
             jobId,
             resolution: payload.resolution,
@@ -622,6 +655,16 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
         }
       }
 
+      m = pathname.match(/^\/api\/v1\/projects\/([^/]+)\/flow-agent-manual-prompt$/);
+      if (method === "POST" && m) {
+        const projectId = decodeURIComponent(m[1]);
+        const payload = parseJsonBody(await readBody(req, 64 * 1024));
+        const briefRow = db.prepare("SELECT brief_json FROM story_briefs WHERE id = ? AND project_id = ?").get(payload.brief_id, projectId);
+        if (!briefRow) throw new DomainError("NOT_FOUND", "Story brief not found in this project.", 404);
+        const prompt = composeFlowAgentPlanningPrompt({ brief: JSON.parse(briefRow.brief_json) });
+        return send(res, 200, { text: prompt.text }, requestId), true;
+      }
+
       // POST /api/v1/projects/:id/creative-runs/prepare
       m = pathname.match(/^\/api\/v1\/projects\/([^/]+)\/creative-runs\/prepare$/);
       if (method === "POST" && m) {
@@ -631,17 +674,21 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
         if (payload.approve_media !== undefined || payload.max_credits !== undefined || payload.tool_name !== undefined) {
           return sendError(res, 400, "FORBIDDEN_FIELD", "Creative planner never accepts approve_media, max_credits, or raw tool_name.", requestId), true;
         }
+        if ((payload.max_input_tokens ?? 0) > runtime.config.creativeMaxInputTokens || (payload.max_output_tokens ?? 0) > runtime.config.creativeMaxOutputTokens) {
+          throw new DomainError("INVALID_INPUT", "Requested token bounds exceed operator configuration.", 422);
+        }
         const prepared = creativeController.prepareRun({
           projectId,
           briefId: payload.brief_id,
           priorProposalId: payload.prior_proposal_id ?? null,
           section: payload.section ?? null,
+          targetShotId: payload.target_shot_id ?? null,
           lockedFields: payload.locked_fields ?? [],
           instructions: payload.instructions ?? "",
           provider: payload.provider || "mock",
           model: payload.model,
-          maxInputTokens: payload.max_input_tokens ?? 16000,
-          maxOutputTokens: payload.max_output_tokens ?? 8000,
+          maxInputTokens: payload.max_input_tokens ?? runtime.config.creativeMaxInputTokens,
+          maxOutputTokens: payload.max_output_tokens ?? runtime.config.creativeMaxOutputTokens,
           flowAgentContext: payload.flow_agent_context ?? null
         });
         // If local mock and execute_now requested, run immediately (no remote spend/consent required)
@@ -649,7 +696,7 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
           const executed = await creativeController.executeRun({ runId: prepared.run.id });
           return send(res, 201, { ...prepared, ...executed }, requestId), true;
         }
-        return send(res, 201, prepared, requestId), true;
+        return send(res, 201, { ...prepared, preview: creativeController.previewRun(prepared.run.id) }, requestId), true;
       }
 
       // POST /api/v1/creative-runs/:id/confirm (UI-only consent nonce for remote / Flow Agent; local mock can execute directly)
@@ -690,18 +737,20 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
         const run = db.prepare("SELECT * FROM creative_runs WHERE id = ?").get(runId);
         if (!run) throw new DomainError("NOT_FOUND", `Creative run '${runId}' not found.`, 404);
         const flowAgentRun = db.prepare("SELECT * FROM flow_agent_runs WHERE run_id = ?").get(runId) || null;
-        return send(res, 200, { run, flow_agent_run: flowAgentRun }, requestId), true;
+        return send(res, 200, { run, flow_agent_run: flowAgentRun, preview: creativeController.previewRun(runId) }, requestId), true;
       }
 
       // POST /api/v1/creative-runs/:id/reconcile (Flow Agent incident reconcile)
       m = pathname.match(/^\/api\/v1\/creative-runs\/([^/]+)\/reconcile$/);
       if (method === "POST" && m) {
         const runId = decodeURIComponent(m[1]);
+        if (!isInteractiveUi) throw new DomainError("UI_SESSION_REQUIRED", "Flow Agent reconciliation requires operator review.", 403);
         const payload = parseJsonBody(await readBody(req, 64 * 1024));
         const reconciled = reconcileFlowAgentRun(db, {
           runId,
-          chargeCredits: payload.charge_credits ?? 0,
-          operatorNote: payload.operator_note
+          chargeCredits: payload.charge_credits,
+          operatorNote: payload.operator_note,
+          evidence: payload.evidence
         });
         return send(res, 200, { flow_agent_run: reconciled }, requestId), true;
       }
@@ -783,7 +832,10 @@ export function createRestV1Handler({ runtime, send, sendError, readBody }) {
         if (method === "POST") {
           const payload = parseJsonBody(await readBody(req, 256 * 1024));
           const clips = payload.take_ids
-            ? assembleContinuityClips(db, { projectId, takeIds: payload.take_ids })
+            ? assembleContinuityClips(db, { projectId, takeIds: payload.take_ids, selectedOnly: payload.selected_only === true }).map((clip) => {
+                const trim = payload.trims?.[clip.takeId];
+                return trim ? { ...clip, inMs: trim.in_ms, outMs: trim.out_ms } : clip;
+              }).concat(payload.audio_clips ?? [])
             : payload.clips;
           const timeline = createTimelineVersion(db, { projectId, clips, settings: payload.settings ?? {} });
           return send(res, 201, { timeline }, requestId), true;

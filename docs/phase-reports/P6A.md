@@ -29,3 +29,9 @@
 - All mandatory G6A UCs PASS: `no` (`2/5 PASS`, `3/5 BLOCKED` awaiting real browser login)
 - G6B live tests allowed: `no` (requires G6A PASS + separate explicit operator consent per feature/query)
 - Notes: Jalankan login manual `GFLOW_CLI_TELEMETRY=0 .venv-gflow/bin/gflow auth login` pada mesin dengan browser desktop nyata (Linux/macOS/Windows, atau Termux-X11 + Chromium dengan ruang disk cukup), lalu jalankan ulang `npm run gate:p6:readonly`.
+
+## Read-only rerun on Linux x64
+
+The rerun on 1 December 2026 used Node 24.22.3, Python 3.13.5, FFmpeg 7.1.5, system Chromium, and the SHA-256-verified gflow-cli 0.108.0 wheel. Version, help, and offline capabilities JSON were checked. The CLI reported no signed-in profile. No Google query, generation, or credit use occurred.
+
+**G6A remains BLOCKED** with UC-P6-03 and UC-P6-07 passing. UC-P6-01 still requires verified account/project binding. UC-P6-02 requires evidence of a request-specific pre-submit quote. UC-P6-09 requires a verified Flow Agent conversation, Always confirmation, and a demonstrated text-only transport. G6B remains NOT_RUN. [Rerun output](../evidence/p6a-linux-x64-readonly.txt)

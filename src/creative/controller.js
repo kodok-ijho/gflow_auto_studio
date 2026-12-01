@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { DomainError, nowIso, withTransaction } from "../domain/errors.js";
 import { getProject } from "../domain/projects.js";
 import { redactSensitive } from "../infrastructure/redact.js";
-import { canonicalizeJson, sha256Canonical } from "./canonical-json.js";
+import { canonicalizeJson, sha256Canonical, strictParseJsonObject } from "./canonical-json.js";
 import { createStoryProposal } from "./proposals.js";
 import { FLOW_AGENT_MODEL_MARKER, validateFlowAgentContext } from "./flow-agent/policy.js";
 import { createFlowAgentRunRecord } from "./flow-agent/store.js";
@@ -31,6 +31,7 @@ export function createCreativeController({ db, adapters = [] }) {
     listProviders() {
       return [...adapterMap.values()].map((a) => ({
         id: a.id,
+        enabled: a.enabled !== false,
         models: [...(a.models || [])],
         requiresRemoteConsent: Boolean(a.requiresRemoteConsent),
         isLocal: Boolean(a.isLocal),
@@ -44,6 +45,7 @@ export function createCreativeController({ db, adapters = [] }) {
       briefId,
       priorProposalId = null,
       section = null,
+      targetShotId = null,
       lockedFields = [],
       instructions = "",
       provider,
@@ -54,6 +56,7 @@ export function createCreativeController({ db, adapters = [] }) {
       now = nowIso()
     }) {
       const adapter = getAdapter(provider);
+      if (adapter.enabled === false) throw new DomainError("PROVIDER_DISABLED", "This creative provider is disabled.", 422);
       if (adapter.importOnly) {
         throw new DomainError(
           "IMPORT_ONLY_PROVIDER",
@@ -85,10 +88,16 @@ export function createCreativeController({ db, adapters = [] }) {
         if (!briefRow || briefRow.project_id !== projectId) {
           throw new DomainError("NOT_FOUND", `Brief '${briefId}' not found in project '${projectId}'.`, 404);
         }
+        if (targetShotId && (!priorProposalId || !["storyboard", "production"].includes(section))) {
+          throw new DomainError("INVALID_INPUT", "Shot refinement requires a prior proposal and storyboard scope.", 422);
+        }
         if (priorProposalId) {
           const prior = db.prepare("SELECT * FROM story_proposals WHERE id = ?").get(priorProposalId);
           if (!prior || prior.project_id !== projectId) {
             throw new DomainError("FORBIDDEN", "priorProposalId must belong to the same project.", 403);
+          }
+          if (targetShotId && !JSON.parse(prior.plan_json).scenes?.some((scene) => scene.shots.some((shot) => shot.id === targetShotId))) {
+            throw new DomainError("INVALID_INPUT", "The selected shot is missing from the prior proposal.", 422);
           }
         }
 
@@ -98,6 +107,7 @@ export function createCreativeController({ db, adapters = [] }) {
           briefHash: briefRow.brief_hash,
           priorProposalId,
           section,
+          ...(targetShotId ? { targetShotId } : {}),
           lockedFields: [...lockedFields],
           instructions: String(instructions || ""),
           provider,
@@ -158,6 +168,20 @@ export function createCreativeController({ db, adapters = [] }) {
           requiresConsent: Boolean(adapter.requiresRemoteConsent)
         };
       });
+    },
+
+    previewRun(runId) {
+      const run = db.prepare("SELECT * FROM creative_runs WHERE id = ?").get(runId);
+      if (!run) throw new DomainError("NOT_FOUND", "Creative run not found.", 404);
+      const adapter = getAdapter(run.provider);
+
+      const request = JSON.parse(run.request_json);
+      const brief = db.prepare("SELECT brief_json FROM story_briefs WHERE id = ?").get(run.brief_id);
+      const prior = run.prior_proposal_id
+        ? db.prepare("SELECT plan_json FROM story_proposals WHERE id = ?").get(run.prior_proposal_id)
+        : null;
+      const input = { ...request, brief: JSON.parse(brief.brief_json), priorPlan: prior ? JSON.parse(prior.plan_json) : null };
+      return adapter.previewRequest?.(input) ?? (adapter.isLocal ? { text: JSON.stringify(input, null, 2) } : null);
     },
 
     confirmRun({ runId, requestHash, actor, ttlSec = 300, now = nowIso() }) {
@@ -238,7 +262,7 @@ export function createCreativeController({ db, adapters = [] }) {
         if (consent.request_hash !== run.request_hash) {
           throw new DomainError("CONSENT_MISMATCH", "Consent request hash does not match prepared run.", 409);
         }
-        if (Date.parse(now) > Date.parse(consent.expires_at)) {
+        if (Date.parse(now) >= Date.parse(consent.expires_at)) {
           db.prepare("UPDATE creative_runs SET state = 'ABANDONED', finished_at = ?, version = version + 1 WHERE id = ?").run(
             now,
             run.id
@@ -257,7 +281,9 @@ export function createCreativeController({ db, adapters = [] }) {
           brief,
           priorPlan,
           section: req.section ?? null,
+          targetShotId: req.targetShotId ?? null,
           lockedFields: req.lockedFields ?? [],
+          instructions: req.instructions ?? "",
           flowAgentContext: req.flowAgentContext,
           now
         });
@@ -282,6 +308,7 @@ export function createCreativeController({ db, adapters = [] }) {
             brief,
             priorPlan,
             section: req.section ?? null,
+            targetShotId: req.targetShotId ?? null,
             lockedFields: req.lockedFields ?? [],
             instructions: req.instructions ?? "",
             model: run.model,
@@ -315,7 +342,8 @@ export function createCreativeController({ db, adapters = [] }) {
         brief,
         priorPlan,
         lockedFields: req.lockedFields ?? [],
-        allowedScope
+        allowedScope,
+        targetShotId: req.targetShotId ?? null
       });
 
       const finalState = proposal.status === "valid" ? "PROPOSAL_READY" : "INVALID";
@@ -352,7 +380,7 @@ export function createCreativeController({ db, adapters = [] }) {
       }
       let parsed;
       try {
-        parsed = typeof rawJsonText === "string" ? JSON.parse(rawJsonText) : rawJsonText;
+        parsed = typeof rawJsonText === "string" ? strictParseJsonObject(rawJsonText, 512 * 1024) : rawJsonText;
       } catch (err) {
         throw new DomainError("INVALID_JSON", `Malformed StoryPlan JSON: ${err.message}`, 422);
       }

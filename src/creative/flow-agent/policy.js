@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
 import { canonicalizeJson, sha256Canonical } from "../canonical-json.js";
+
+const STORY_PLAN_SCHEMA = JSON.parse(readFileSync(new URL("../../../contracts/story-plan.schema.json", import.meta.url), "utf8"));
 
 export const FLOW_AGENT_MODEL_MARKER = "flow-agent-managed";
 
@@ -265,7 +268,9 @@ export function composeFlowAgentPlanningPrompt({
   schemaVersion = 1,
   priorPlan = null,
   section = null,
+  targetShotId = null,
   lockedFields = [],
+  instructions = "",
   maxInputChars = 64000
 }) {
   const header = [
@@ -281,8 +286,11 @@ export function composeFlowAgentPlanningPrompt({
 
   const dataPayload = {
     schema_version: schemaVersion,
+    story_plan_schema: STORY_PLAN_SCHEMA,
     brief,
     ...(section ? { target_section: section } : {}),
+    ...(targetShotId ? { target_shot_id: targetShotId } : {}),
+    ...(instructions ? { instructions } : {}),
     ...(lockedFields.length > 0 ? { locked_fields: lockedFields } : {}),
     ...(priorPlan ? { prior_plan: priorPlan } : {})
   };

@@ -51,13 +51,14 @@ export function assertStudioMcpRegistrySafe(toolNames) {
 }
 
 export function createStudioMcpServer({
-  runtime,
+  runtime = null,
+  invokeTool = null,
   allowEdit = false,
   allowedProjectIds = [],
   uiBaseUrl = null
 }) {
-  const { db, workspaceRoot, engineRouter, creativeController, config } = runtime;
-  const baseUrl = uiBaseUrl || `http://${config.host}:${config.port}`;
+  const { db, workspaceRoot, engineRouter, creativeController, config } = runtime ?? {};
+  const baseUrl = uiBaseUrl || (config && `http://${config.host}:${config.port}`);
   const allowedSet = new Set(allowedProjectIds);
 
   function requireEditScope(projectId) {
@@ -253,17 +254,22 @@ export function createStudioMcpServer({
       model,
       prior_proposal_id = null,
       section = null,
+      target_shot_id = null,
       locked_fields = [],
       instructions = "",
       max_input_tokens = 16000,
       max_output_tokens = 8000,
       flow_agent_context = null
     }) {
+      if (max_input_tokens > config.creativeMaxInputTokens || max_output_tokens > config.creativeMaxOutputTokens) {
+        throw new DomainError("INVALID_INPUT", "Requested token bounds exceed operator configuration.", 422);
+      }
       const prepared = creativeController.prepareRun({
         projectId: project_id,
         briefId: brief_id,
         priorProposalId: prior_proposal_id,
         section,
+        targetShotId: target_shot_id,
         lockedFields: locked_fields,
         instructions,
         provider,
@@ -279,7 +285,7 @@ export function createStudioMcpServer({
         request_hash: prepared.run.request_hash,
         requires_consent: prepared.requiresConsent,
         ui_consent_url: `${baseUrl}/?review_creative_run=${encodeURIComponent(prepared.run.id)}`,
-        note: "MCP cannot confirm remote or Flow Agent runs; operator must review and consent in the local Studio UI."
+        note: "MCP cannot run or confirm creative requests; operator must review and consent in the local Studio UI."
       };
     }
   };
@@ -336,6 +342,7 @@ export function createStudioMcpServer({
       model: z.string().optional(),
       prior_proposal_id: z.string().optional(),
       section: z.string().optional(),
+      target_shot_id: z.string().optional(),
       locked_fields: z.array(z.string()).optional(),
       instructions: z.string().optional(),
       max_input_tokens: z.number().int().optional(),
@@ -343,6 +350,17 @@ export function createStudioMcpServer({
       flow_agent_context: z.any().optional()
     }
   };
+
+  async function callTool(name, args = {}) {
+    if (!Object.hasOwn(schemas, name)) {
+      throw new DomainError("TOOL_NOT_REGISTERED", "MCP tool is unavailable.", 403);
+    }
+    const validated = z.object(schemas[name]).safeParse(args);
+    if (!validated.success) {
+      throw new DomainError("INVALID_INPUT", "Invalid arguments for the selected MCP tool.", 400);
+    }
+    return invokeTool ? invokeTool(name, validated.data) : handlers[name](validated.data);
+  }
 
   const server = new McpServer({ name: "ai-video-studio", version: "1.0.0-mock-rc" });
 
@@ -352,7 +370,7 @@ export function createStudioMcpServer({
       { description: `AI Video Studio guarded tool: ${name}`, inputSchema: schemas[name] },
       async (args) => {
         try {
-          const out = await handlers[name](args ?? {});
+          const out = await callTool(name, args ?? {});
           return { content: [{ type: "text", text: JSON.stringify(redactSensitive(out), null, 2) }] };
         } catch (err) {
           return {
@@ -369,7 +387,7 @@ export function createStudioMcpServer({
     "studio://capabilities",
     { description: "Read-only Studio engine capability metadata", mimeType: "application/json" },
     async () => {
-      const caps = await handlers.studio_capabilities({});
+      const caps = await callTool("studio_capabilities");
       return { contents: [{ uri: "studio://capabilities", mimeType: "application/json", text: JSON.stringify(caps) }] };
     }
   );
@@ -379,7 +397,7 @@ export function createStudioMcpServer({
     new ResourceTemplate("studio://project/{id}/board", { list: undefined }),
     { description: "Ordered project storyboard metadata", mimeType: "application/json" },
     async (uri, { id }) => {
-      const board = await handlers.studio_get_board({ project_id: String(id) });
+      const board = await callTool("studio_get_board", { project_id: String(id) });
       return { contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(board) }] };
     }
   );
@@ -387,11 +405,6 @@ export function createStudioMcpServer({
   return {
     server,
     registeredTools: [...STUDIO_MCP_TOOL_NAMES],
-    async callTool(name, args = {}) {
-      if (!Object.hasOwn(handlers, name)) {
-        throw new DomainError("TOOL_NOT_REGISTERED", `MCP tool '${name}' is not registered or is forbidden.`, 403);
-      }
-      return handlers[name](args);
-    }
+    callTool
   };
 }

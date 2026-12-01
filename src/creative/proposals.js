@@ -6,9 +6,9 @@ import { validateStoryPlan } from "./validator.js";
 
 export function createStoryProposal(
   db,
-  { projectId, briefId, runId = null, parentId = null, origin = "manual", plan, brief, priorPlan = null, lockedFields = [], allowedScope = null }
+  { projectId, briefId, runId = null, parentId = null, origin = "manual", plan, brief, priorPlan = null, lockedFields = [], allowedScope = null, targetShotId = null }
 ) {
-  const validation = validateStoryPlan(plan, { brief, priorPlan, lockedFields, allowedScope });
+  const validation = validateStoryPlan(plan, { brief, priorPlan, lockedFields, allowedScope, targetShotId });
   return withTransaction(db, () => {
     getProject(db, projectId);
     const briefRow = db.prepare("SELECT * FROM story_briefs WHERE id = ?").get(briefId);
@@ -47,7 +47,7 @@ export function applyStoryProposal(
   db,
   { projectId, proposalId, expectedProjectVersion, planHash, mode = "append", requestKey }
 ) {
-  if (mode !== "append" && mode !== "revise_selected") {
+  if (mode !== "append") {
     throw new DomainError("INVALID_INPUT", `Unsupported apply mode '${mode}'.`, 400);
   }
   if (!requestKey || typeof requestKey !== "string") {
@@ -94,6 +94,10 @@ export function applyStoryProposal(
       );
     }
 
+    if (proposal.status === "applied") {
+      throw new DomainError("CONFLICT", "This revision was already applied. Create a new revision to append again.", 409);
+    }
+    if (project.archived_at) throw new DomainError("CONFLICT", "Restore this project before applying a proposal.", 409);
     const plan = JSON.parse(proposal.plan_json);
     const ts = nowIso();
     const mapping = {

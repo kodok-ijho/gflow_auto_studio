@@ -96,16 +96,14 @@ export function evaluateUpstreamRouteAccess({ method, pathname, headers = {}, co
   if (method === "POST" && match) {
     const op = match[1];
     const entry = UPSTREAM_ROUTE_INVENTORY[op];
-    if (entry && !entry.allowedInMock) {
-      if (config.mode === "mock" || !config.enableLegacy) {
-        return {
-          allowed: false,
-          status: 403,
-          code: "PAID_ROUTE_DISABLED_IN_MOCK",
-          message: `Direct upstream operation '/api/${op}' (${entry.classification}) is disabled fail-closed. Use guarded render plans and operator approval.`,
-          classification: entry.classification
-        };
-      }
+    if (entry && !entry.allowedInMock && (entry.requiresApproval || config.mode === "mock" || !config.enableLegacy)) {
+      return {
+        allowed: false,
+        status: 403,
+        code: config.mode === "mock" ? "PAID_ROUTE_DISABLED_IN_MOCK" : "UNGUARDED_LEGACY_ROUTE_DISABLED",
+        message: "This upstream operation is unavailable here. Use an approved Studio render plan.",
+        classification: entry.classification
+      };
     }
     return { allowed: true, classification: entry?.classification ?? "unknown" };
   }

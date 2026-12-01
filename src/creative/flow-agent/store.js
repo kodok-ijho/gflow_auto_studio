@@ -95,7 +95,7 @@ export function reconcileFlowAgentRun(db, { runId, chargeCredits, operatorNote, 
   if (!Number.isInteger(chargeCredits) || chargeCredits < 0) {
     throw new DomainError("INVALID_INPUT", "Reconciliation requires explicit non-negative integer chargeCredits.", 400);
   }
-  if (!operatorNote || !operatorNote.trim()) {
+  if (typeof operatorNote !== "string" || !operatorNote.trim()) {
     throw new DomainError("INVALID_INPUT", "Reconciliation requires explicit operatorNote.", 400);
   }
   return withTransaction(db, () => {
@@ -105,6 +105,10 @@ export function reconcileFlowAgentRun(db, { runId, chargeCredits, operatorNote, 
       throw new DomainError("CONFLICT", `Run '${runId}' is in state '${existing.side_effect_state}', not pending/unknown/incident.`, 409);
     }
 
+    const run = db.prepare("SELECT state FROM creative_runs WHERE id = ?").get(runId);
+    if (run.state === "RUNNING" || run.state === "VALIDATING") {
+      throw new DomainError("CONFLICT", "A running Flow Agent request cannot be reconciled.", 409);
+    }
     const ts = nowIso();
     const mergedEvidence = redactSensitive({
       prior: JSON.parse(existing.evidence_json || "{}"),
@@ -128,7 +132,7 @@ export function getAccountBlockStatus(db, accountId) {
     .prepare("SELECT run_id, side_effect_state FROM flow_agent_runs WHERE account_id = ? AND side_effect_state IN ('pending','unknown','incident')")
     .all(accountId);
   const blockingJobs = db
-    .prepare("SELECT id, state FROM jobs WHERE account_id = ? AND state IN ('SUBMITTING','UNKNOWN','ABANDONED')")
+    .prepare("SELECT id, state FROM jobs WHERE account_id = ? AND state IN ('SUBMITTING','SUBMITTED','DOWNLOADING','UNKNOWN','ABANDONED')")
     .all(accountId);
 
   return {

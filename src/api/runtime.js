@@ -75,6 +75,10 @@ export function createStudioRuntime({
 
   // Crash recovery on startup (moves any interrupted SUBMITTING jobs to UNKNOWN hold)
   recoverAfterRestart(db);
+  db.prepare(`
+    UPDATE creative_runs SET state = 'UNKNOWN', finished_at = ?, version = version + 1
+    WHERE state IN ('RUNNING','VALIDATING')
+  `).run(nowIso());
 
   // Ensure a default local mock account exists for zero-login mock workflow
   const existingMockAcc = db.prepare("SELECT id FROM accounts WHERE id = 'acc-mock-local'").get();
@@ -92,10 +96,10 @@ export function createStudioRuntime({
   });
   const gflowAdapter = createGflowEngineAdapter({
     binPath: config.gflowBin,
-    enabled: config.enableGflow
+    enabled: config.mode === "live" && config.enableGflow
   });
   const legacyAdapter = createLegacyFlowEngineAdapter({
-    enabled: config.enableLegacy
+    enabled: config.mode === "live" && config.enableLegacy
   });
   const engineRouter = createEngineRouter({
     adapters: [mockAdapter, gflowAdapter, legacyAdapter]
@@ -112,8 +116,8 @@ export function createStudioRuntime({
     db,
     adapters: [
       createMockCreativeAdapter(),
-      createOpenAiCreativeAdapter({ logger }),
-      createGeminiCreativeAdapter({ logger }),
+      createOpenAiCreativeAdapter({ logger, enabled: config.mode === "live" }),
+      createGeminiCreativeAdapter({ logger, enabled: config.mode === "live" }),
       createLocalOllamaCreativeAdapter({ logger }),
       flowAgentAdapter,
       createMcpHandoffAdapter(),

@@ -1,3 +1,5 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -136,6 +138,37 @@ test("UC-P5-01: REST & MCP studio_* parity, SSE reconnect cursor, Idempotency-Ke
     await new Promise((ok) => server.close(ok));
     runtime.close();
     egress.restore();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("UC-P5-01: the installed stdio entry point exposes Studio tools through the local owner", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "studio-stdio-"));
+  const client = new Client({ name: "studio-test", version: "1.0.0" });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: ["src/mcp.js"],
+    env: {
+      STUDIO_MODE: "mock",
+      STUDIO_HOST: "127.0.0.1",
+      STUDIO_PORT: "0",
+      STUDIO_HOME: join(dir, "workspace"),
+      FLOW_STUDIO_HOME: join(dir, "legacy"),
+      FLOW_STUDIO_OUTPUT: join(dir, "media")
+    }
+  });
+  try {
+    await client.connect(transport);
+    const { tools } = await client.listTools();
+    assert.deepEqual(tools.map((tool) => tool.name), [...STUDIO_MCP_TOOL_NAMES]);
+    const status = await client.callTool({ name: "studio_status", arguments: {} });
+    assert.equal(status.isError, undefined);
+    assert.equal(JSON.parse(status.content[0].text).allow_edit, false);
+    const project = await client.callTool({ name: "studio_list_projects", arguments: {} });
+    assert.deepEqual(JSON.parse(project.content[0].text).projects, []);
+    assert.equal((await client.listResources()).resources[0].uri, "studio://capabilities");
+  } finally {
+    await client.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -24,7 +24,7 @@ export function acquireAccountLease(db, { accountId, ownerId, ttlSec = 60, now =
     }
 
     const existing = db.prepare("SELECT * FROM account_leases WHERE account_id = ?").get(accountId);
-    if (existing && existing.expires_at > now && existing.owner_id !== ownerId) {
+    if (existing && existing.expires_at > now) {
       throw new DomainError("LEASE_BUSY", `Account '${accountId}' lease is currently held by '${existing.owner_id}'.`, 409);
     }
 
@@ -36,6 +36,11 @@ export function acquireAccountLease(db, { accountId, ownerId, ttlSec = 60, now =
 
     return { accountId, ownerId, epoch: nextEpoch, expiresAt };
   });
+}
+
+export function assertAccountLease(db, { accountId, ownerId, epoch }, now = nowIso()) {
+  const active = db.prepare("SELECT 1 FROM account_leases WHERE account_id = ? AND owner_id = ? AND epoch = ? AND expires_at > ?").get(accountId, ownerId, epoch, now);
+  if (!active) throw new DomainError("LEASE_EXPIRED", "Account lease ended during preflight.", 409);
 }
 
 export function releaseAccountLease(db, { accountId, ownerId, epoch }) {

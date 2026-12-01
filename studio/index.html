@@ -49,9 +49,9 @@
       <section id="incident-banner" class="banner banner-danger" hidden aria-label="Peringatan insiden Flow Agent">
         <div>
           <strong>Agent meminta pembuatan media — perencanaan dihentikan</strong>
-          <p id="incident-detail" class="muted" style="margin:4px 0 0;">Akun terkunci sementara sampai operator meninjau bukti dan melakukan rekonsiliasi. Tidak ada persetujuan media otomatis.</p>
+          <p id="incident-detail" class="muted" style="margin:4px 0 0;">Tinjau bukti sebelum membuka kembali pengiriman untuk akun ini.</p><div id="incident-actions" class="row-actions"></div>
         </div>
-        <button id="btn-open-reconcile" type="button" class="btn btn-danger">Tinjau &amp; Rekonsiliasi</button>
+
       </section>
 
       <!-- VIEW 1: Home / Onboarding & Projects -->
@@ -95,6 +95,7 @@
             <h3 class="sub-title" style="margin:0;">Daftar Proyek</h3>
             <span id="project-count" class="badge tabular">0 proyek</span>
           </div>
+          <label><input id="show-archived-projects" type="checkbox" /> Tampilkan proyek arsip</label>
           <div id="project-list"></div>
         </div>
       </section>
@@ -171,11 +172,14 @@
 
           <!-- Manual Copy / Paste JSON Fallback Panel -->
           <div id="manual-import-panel" hidden style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
+            <textarea id="manual-flow-prompt" aria-label="Prompt untuk disalin ke Flow" readonly hidden rows="6"></textarea>
             <h3 class="sub-title">Fallback Manual: Tempel / Impor StoryPlan JSON</h3>
             <p class="muted">Validasi JSON Schema + semantik dilakukan lokal tanpa panggilan jaringan. Teks biasa tetap draf manual sampai dipetakan.</p>
             <div class="field">
               <label for="manual-json-input">JSON Proposal (StoryPlan v1)</label>
               <textarea id="manual-json-input" placeholder='{"schema_version":1,"title":"..."}'></textarea>
+              <label for="manual-json-file">Atau pilih file StoryPlan</label>
+              <input id="manual-json-file" type="file" accept=".json,application/json" />
             </div>
             <div class="row-actions" style="margin-top:8px;">
               <button id="btn-import-json" type="button" class="btn btn-primary">Validasi &amp; Impor Proposal</button>
@@ -208,11 +212,27 @@
             <label><input type="checkbox" data-lock-field="script" /> Kunci Naskah</label>
             <label><input type="checkbox" data-lock-field="characters" /> Kunci Karakter</label>
             <label><input type="checkbox" data-lock-field="environments" /> Kunci Set</label>
+            <label><input type="checkbox" id="refine-whole" /> Seluruh proposal</label>
+            <label id="refine-shot-label" hidden for="refine-shot">Shot tertentu
+              <select id="refine-shot"><option value="">Semua shot di bagian ini</option></select>
+            </label>
             <input id="refine-instruction" type="text" placeholder="Instruksi revisi terarah (mis. perjelas aksi shot 1)" style="flex:1;min-width:200px;min-height:36px;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
             <button id="btn-refine-section" type="button" class="btn" disabled>Revisi dengan AI</button>
           </div>
 
           <div id="proposal-tab-content" class="muted">Buat atau impor proposal untuk meninjau 5 tab cerita.</div>
+          <div id="proposal-actions" class="row-actions" hidden>
+            <label for="proposal-history">Riwayat revisi</label>
+            <select id="proposal-history"></select>
+            <button id="btn-proposal-revert" type="button" class="btn">Pulihkan sebagai revisi baru</button>
+            <button id="btn-proposal-edit" type="button" class="btn">Edit bagian ini</button>
+          </div>
+          <p id="proposal-diff" class="muted" aria-live="polite"></p>
+          <form id="form-proposal-edit" class="field" hidden>
+            <label for="proposal-edit-json">Konten bagian (JSON)</label>
+            <textarea id="proposal-edit-json" rows="8" spellcheck="false"></textarea>
+            <button type="submit" class="btn btn-primary">Validasi &amp; simpan revisi</button>
+          </form>
         </div>
       </section>
 
@@ -255,6 +275,15 @@
               <div class="field" style="margin-top:8px;">
                 <label for="insp-prompt">Prompt</label>
                 <textarea id="insp-prompt"></textarea>
+              </div>
+              <div class="field">
+                <label for="insp-image">Frame awal / gambar referensi</label>
+                <select id="insp-image"><option value="">Pilih gambar dari Media</option></select>
+              </div>
+              <div class="field">
+                <label for="insp-source-video">Video impor untuk take</label>
+                <select id="insp-source-video"><option value="">Pilih video dari Media</option></select>
+                <button id="btn-import-take" type="button" class="btn">Tambahkan sebagai take</button>
               </div>
               <div class="row-actions" style="margin-top:12px;">
                 <button type="submit" class="btn btn-primary">Simpan Revisi Shot</button>
@@ -318,6 +347,12 @@
           </div>
 
           <div id="timeline-summary" class="muted" style="margin-bottom:12px;">Pilih take pada Storyboard untuk menyusun timeline.</div>
+          <div id="timeline-audio" class="form-grid"></div>
+          <div class="row-actions">
+            <button id="btn-add-caption" class="btn" type="button">Tambah subtitle bertimestamp</button>
+            <label><input id="burn-captions" type="checkbox" /> Sematkan subtitle pada video</label>
+          </div>
+          <div id="timeline-captions"></div>
 
           <div class="form-grid" style="margin-bottom:12px;">
             <div class="field">
@@ -404,16 +439,17 @@
     <h3 id="dlg-fa-title" class="sub-title">Persetujuan 1 Query Teks Flow Agent</h3>
     <p class="muted">Hanya mengirim 1 query teks perencanaan. <strong>Tidak ada persetujuan media atau pemotongan kredit gambar/video.</strong></p>
     <div id="dlg-fa-body" class="muted"></div>
+    <label><input id="chk-fa-explicit" type="checkbox" /> Saya menyetujui satu query teks ini.</label>
     <div class="row-actions" style="margin-top:16px;justify-content:flex-end;">
       <button id="btn-fa-cancel" type="button" class="btn">Batal</button>
-      <button id="btn-fa-send" type="button" class="btn btn-primary">Kirim query teks</button>
+      <button id="btn-fa-send" type="button" class="btn btn-primary" disabled>Kirim query teks</button>
     </div>
   </dialog>
 
   <!-- CRITICAL DIALOG 3: Remote Creative API Consent (OpenAI / Gemini) -->
   <dialog id="dialog-creative-consent" class="studio-dialog" aria-labelledby="dlg-cr-title">
     <h3 id="dlg-cr-title" class="sub-title">Persetujuan Query Creative Provider</h3>
-    <p class="muted">Mengirim 1 permintaan teks perencanaan ke API eksternal. Biaya API terpisah dari kredit Google Flow.</p>
+    <p id="creative-consent-description" class="muted"></p>
     <div id="dlg-cr-body" class="muted"></div>
     <label style="display:flex;align-items:center;gap:8px;margin-top:12px;">
       <input id="chk-cr-explicit" type="checkbox" />
@@ -423,6 +459,42 @@
       <button id="btn-cr-cancel" type="button" class="btn">Batal</button>
       <button id="btn-cr-submit" type="button" class="btn btn-primary" disabled>Kirim 1 Permintaan</button>
     </div>
+  </dialog>
+
+  <dialog id="dialog-project-edit" class="studio-dialog" aria-labelledby="project-edit-title">
+    <form id="form-project-edit" class="field">
+      <h3 id="project-edit-title" class="sub-title">Edit proyek dan naskah</h3>
+      <label for="project-edit-name">Judul</label>
+      <input id="project-edit-name" type="text" required />
+      <label for="project-edit-script">Naskah</label>
+      <textarea id="project-edit-script" rows="6"></textarea>
+      <label for="project-edit-budget">Batas kredit proyek (opsional)</label>
+      <input id="project-edit-budget" type="number" min="0" step="1" />
+      <div class="row-actions">
+        <button id="btn-project-edit-cancel" type="button" class="btn">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan proyek</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialog-reconcile" class="studio-dialog" aria-labelledby="reconcile-title">
+    <form id="form-reconcile" class="field">
+      <h3 id="reconcile-title" class="sub-title">Rekonsiliasi operator</h3>
+      <pre id="reconcile-evidence" class="request-preview"></pre>
+      <label for="reconcile-resolution">Hasil yang diverifikasi</label>
+      <select id="reconcile-resolution">
+        <option value="failed_safe">Konfirmasi bahwa tidak terkirim dan tidak ditagih</option>
+        <option value="failed_final">Catat tagihan terverifikasi</option>
+      </select>
+      <label for="reconcile-amount">Kredit tercatat</label>
+      <input id="reconcile-amount" type="number" min="0" step="1" required />
+      <label for="reconcile-note">Bukti dari riwayat akun atau katalog provider</label>
+      <textarea id="reconcile-note" required></textarea>
+      <div class="row-actions">
+        <button id="btn-reconcile-cancel" type="button" class="btn">Batal</button>
+        <button type="submit" class="btn btn-primary">Catat hasil verifikasi</button>
+      </div>
+    </form>
   </dialog>
 
   <script src="/studio/app.js"></script>

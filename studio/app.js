@@ -4,15 +4,23 @@
   const state = {
     currentView: "home",
     projects: [],
+    editingProject: null,
     activeProjectId: null,
     board: null,
+    boardAssets: [],
     selectedShotId: null,
     planningMode: "full_ai",
     activeStoryTab: "cerita",
     latestBrief: null,
     latestProposal: null,
+    proposals: [],
+    briefs: [],
+    editingFields: [],
+    timelineClips: [],
+    timelineAudio: [],
+    reconciliation: null,
+    previewUrls: new Set(),
     pendingRenderPlan: null,
-    pendingFlowAgentRun: null,
     pendingCreativeRun: null,
     derivedFirstFrames: {},
     lastExportBlobUrl: null
@@ -67,7 +75,8 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const msg = data?.error?.message || data?.error || `HTTP ${res.status}`;
+      const errors = data?.proposal?.validation_json ? JSON.parse(data.proposal.validation_json).errors : null;
+      const msg = data?.error?.message || data?.error || errors?.map((error) => error.message).join(" · ") || `HTTP ${res.status}`;
       throw new Error(msg);
     }
     return data;
@@ -85,50 +94,89 @@
     if (viewName === "board" && state.activeProjectId) loadBoard();
     if (viewName === "story" && state.activeProjectId) loadStoryState();
     if (viewName === "characters" && state.activeProjectId) loadCharactersAndAssets();
-    if (viewName === "queue") loadQueue();
-    if (viewName === "timeline" && state.activeProjectId) loadTimelineView();
+    if (viewName === "queue") loadQueue().catch((error) => showError(error.message));
+    if (viewName === "timeline" && state.activeProjectId) loadTimelineView().catch((err) => showError(err.message));
     if (viewName === "credits" && state.activeProjectId) loadLedger();
     if (viewName === "settings") loadSettings();
   }
 
+  function activateProject(projectId) {
+    if (projectId === state.activeProjectId) return;
+    state.activeProjectId = projectId;
+    state.board = null;
+    state.boardAssets = [];
+    state.selectedShotId = null;
+    state.latestBrief = null;
+    state.latestProposal = null;
+    state.briefs = [];
+    state.proposals = [];
+    state.derivedFirstFrames = {};
+    state.timelineClips = [];
+    state.timelineAudio = [];
+    clearNode(document.getElementById("timeline-captions"));
+  }
+
   async function loadStoryState() {
-    if (!state.activeProjectId) return;
+    const projectId = state.activeProjectId;
+    if (!projectId) return;
     try {
       const [briefsRes, propsRes] = await Promise.all([
-        api(`/api/v1/projects/${state.activeProjectId}/story-briefs`),
-        api(`/api/v1/projects/${state.activeProjectId}/story-proposals`)
+        api(`/api/v1/projects/${projectId}/story-briefs`),
+        api(`/api/v1/projects/${projectId}/story-proposals`)
       ]);
-      state.latestBrief = briefsRes.briefs?.[0] || null;
-      state.latestProposal = propsRes.proposals?.[0] || null;
+      if (projectId !== state.activeProjectId) return;
+      state.briefs = briefsRes.briefs || [];
+      state.proposals = propsRes.proposals || [];
+      state.latestBrief = state.briefs[0] || null;
+      state.latestProposal = state.proposals[0] || null;
       renderProposalTabs();
-    } catch {
-      // ignore if empty
+    } catch (err) {
+      showError(err.message);
     }
+  }
+
+  function showProposal(proposal) {
+    if (proposal.project_id !== state.activeProjectId) return;
+    state.proposals = [proposal, ...state.proposals.filter((item) => item.id !== proposal.id)];
+    state.latestProposal = proposal;
+    renderProposalTabs();
   }
 
   async function refreshHealthAndProjects() {
     try {
       const [health, projData, accData] = await Promise.all([
         fetch("/api/v1/health").then((r) => r.json()),
-        api("/api/v1/projects"),
+        api(`/api/v1/projects?include_archived=${document.getElementById("show-archived-projects").checked}`),
         api("/api/v1/accounts")
       ]);
       const modeBadge = document.getElementById("mode-badge");
-      modeBadge.textContent = health.mode === "mock" ? "MOCK · Offline Aman" : "LIVE · Terverifikasi";
+      modeBadge.textContent = health.mode === "mock" ? "MOCK · Lokal" : health.paid_paths_enabled ? "LIVE · Siap" : "LIVE · Render belum terverifikasi";
       modeBadge.className = `badge ${health.mode === "mock" ? "badge-mock" : "badge-live"}`;
 
-      const acc = accData.accounts?.[0];
+      const acc = accData.accounts?.find((item) => item.block_status?.blocked) ?? accData.accounts?.[0];
       if (acc) {
         document.getElementById("account-badge").textContent = `Akun: ${acc.alias}`;
         document.getElementById("credits-badge").textContent = `Kredit: ${acc.balance_credits ?? "--"} (${acc.state})`;
         const incBanner = document.getElementById("incident-banner");
         incBanner.hidden = !acc.block_status?.blocked;
+        const actions = document.getElementById("incident-actions");
+        clearNode(actions);
+        for (const id of acc.block_status?.blockingRunIds || []) {
+          actions.appendChild(el("button", { type: "button", className: "btn", textContent: `Tinjau insiden ${id.slice(0, 8)}`, onClick: async () => {
+            try {
+              const { flow_agent_run: run } = await api(`/api/v1/creative-runs/${id}`);
+              openReconcileDialog({ attempts: JSON.parse(run.evidence_json), url: `/api/v1/creative-runs/${id}/reconcile`, flowAgent: true });
+            } catch (err) {
+              showError(err.message);
+            }
+          } }));
+        }
       }
 
       state.projects = projData.projects || [];
       renderProjects();
-      if (!state.activeProjectId && state.projects.length > 0) {
-        state.activeProjectId = state.projects[0].id;
+      if (!state.projects.some((project) => project.id === state.activeProjectId && !project.archived_at)) {
+        activateProject(state.projects.find((project) => !project.archived_at)?.id ?? null);
       }
       renderProjectSwitcher();
     } catch (err) {
@@ -139,11 +187,12 @@
   function renderProjectSwitcher() {
     const sel = document.getElementById("project-switcher");
     clearNode(sel);
-    if (state.projects.length === 0) {
+    const active = state.projects.filter((project) => !project.archived_at);
+    if (active.length === 0) {
       sel.appendChild(el("option", { value: "", textContent: "Belum ada proyek" }));
       return;
     }
-    for (const p of state.projects) {
+    for (const p of active) {
       const opt = el("option", { value: p.id, textContent: `${p.title} (${p.aspect})` });
       if (p.id === state.activeProjectId) opt.selected = true;
       sel.appendChild(opt);
@@ -166,25 +215,69 @@
               el("strong", { textContent: p.title }),
               el("div", { className: "muted tabular", textContent: `${p.aspect} · target ${Math.round((p.target_ms || 0) / 1000)}d · revisi v${p.version}` })
             ]),
-            el("div", { className: "row-actions" }, [
-              el("button", {
-                type: "button",
-                className: "btn btn-primary",
-                textContent: "Buka Storyboard",
-                onClick: () => { state.activeProjectId = p.id; renderProjectSwitcher(); switchView("board"); }
-              }),
-              el("button", {
-                type: "button",
-                className: "btn",
-                textContent: "AI Story Studio",
-                onClick: () => { state.activeProjectId = p.id; renderProjectSwitcher(); switchView("story"); }
-              })
+            el("div", { className: "row-actions" }, p.archived_at ? [
+              el("button", { type: "button", className: "btn", textContent: "Pulihkan proyek", onClick: () => setProjectArchived(p, false) })
+            ] : [
+              el("button", { type: "button", className: "btn btn-primary", textContent: "Buka Storyboard",
+                onClick: () => { activateProject(p.id); renderProjectSwitcher(); switchView("board"); } }),
+              el("button", { type: "button", className: "btn", textContent: "AI Story Studio",
+                onClick: () => { activateProject(p.id); renderProjectSwitcher(); switchView("story"); } }),
+              el("button", { type: "button", className: "btn", textContent: "Edit proyek", onClick: () => editProject(p) }),
+              el("button", { type: "button", className: "btn", textContent: "Arsipkan", onClick: () => setProjectArchived(p, true) })
             ])
           ])
         ])
       );
     }
   }
+
+  document.getElementById("show-archived-projects").addEventListener("change", refreshHealthAndProjects);
+  document.getElementById("btn-project-edit-cancel").addEventListener("click", () => document.getElementById("dialog-project-edit").close());
+
+  async function setProjectArchived(project, archived) {
+    try {
+      await api(`/api/v1/projects/${project.id}/${archived ? "archive" : "restore"}`, { method: "POST" });
+      await refreshHealthAndProjects();
+      announce(archived ? "Proyek diarsipkan." : "Proyek dipulihkan.");
+    } catch (err) {
+      showError(err.message);
+    }
+  }
+
+  async function editProject(project) {
+    try {
+      const result = await api(`/api/v1/projects/${project.id}`);
+      state.editingProject = result.project;
+      document.getElementById("project-edit-name").value = result.project.title;
+      document.getElementById("project-edit-script").value = result.project.script;
+      document.getElementById("project-edit-budget").value = result.project.budget_credits ?? "";
+      document.getElementById("dialog-project-edit").showModal();
+    } catch (err) {
+      showError(err.message);
+    }
+  }
+
+  document.getElementById("form-project-edit").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const project = state.editingProject;
+    const budget = document.getElementById("project-edit-budget");
+    try {
+      await api(`/api/v1/projects/${project.id}`, {
+        method: "PATCH",
+        body: {
+          title: document.getElementById("project-edit-name").value,
+          script: document.getElementById("project-edit-script").value,
+          budget_credits: budget.value === "" ? null : budget.valueAsNumber,
+          expected_version: project.version
+        }
+      });
+      document.getElementById("dialog-project-edit").close();
+      await refreshHealthAndProjects();
+      announce("Proyek disimpan.");
+    } catch (err) {
+      showError(err.message);
+    }
+  });
 
   async function createDemoMockProject() {
     try {
@@ -193,7 +286,7 @@
         method: "POST",
         body: { title: "Demo Lingkungan Bersih (Mock)", aspect: "16:9", target_ms: 31000, budget_credits: 100 }
       });
-      state.activeProjectId = created.project.id;
+      activateProject(created.project.id);
       const briefRes = await api(`/api/v1/projects/${state.activeProjectId}/story-briefs`, {
         method: "POST",
         body: {
@@ -230,6 +323,13 @@
     const btnApply = document.getElementById("btn-apply-proposal");
     const btnRefine = document.getElementById("btn-refine-section");
     clearNode(box);
+    const actions = document.getElementById("proposal-actions");
+    const editor = document.getElementById("form-proposal-edit");
+    const diff = document.getElementById("proposal-diff");
+    actions.hidden = !state.latestProposal;
+    editor.hidden = true;
+    document.getElementById("refine-shot-label").hidden = !state.latestProposal || !["storyboard", "prompts"].includes(state.activeStoryTab);
+    diff.textContent = "";
 
     if (!state.latestProposal) {
       badge.textContent = "Belum ada proposal";
@@ -240,9 +340,32 @@
     }
 
     const plan = JSON.parse(state.latestProposal.plan_json);
+    const targetShot = document.getElementById("refine-shot");
+    const selectedTarget = targetShot.value;
+    clearNode(targetShot);
+    targetShot.appendChild(el("option", { value: "", textContent: "Semua shot di bagian ini" }));
+    for (const scene of plan.scenes ?? []) {
+      for (const shot of scene.shots) targetShot.appendChild(el("option", { value: shot.id, textContent: `${scene.title} · ${shot.title}` }));
+    }
+    targetShot.value = [...targetShot.options].some((option) => option.value === selectedTarget) ? selectedTarget : "";
     badge.textContent = `Rev #${state.latestProposal.revision} · ${state.latestProposal.origin} · ${state.latestProposal.status === "valid" ? "Proposal Siap" : "Perlu Perbaikan"}`;
     btnApply.disabled = state.latestProposal.status !== "valid";
-    btnRefine.disabled = false;
+    btnRefine.disabled = state.planningMode === "manual" || state.latestProposal.status === "invalid";
+
+    const history = document.getElementById("proposal-history");
+    clearNode(history);
+    for (const proposal of state.proposals) {
+      const option = el("option", { value: proposal.id, textContent: `#${proposal.revision} · ${proposal.origin} · ${proposal.status}` });
+      option.selected = proposal.id === state.latestProposal.id;
+      history.appendChild(option);
+    }
+    const parent = state.proposals.find((item) => item.id === state.latestProposal.parent_id);
+    document.getElementById("btn-proposal-revert").disabled = state.latestProposal.id === state.proposals[0]?.id || state.latestProposal.status === "invalid";
+    if (parent) {
+      const previous = JSON.parse(parent.plan_json);
+      const changed = Object.keys(plan).filter((key) => JSON.stringify(previous[key]) !== JSON.stringify(plan[key]));
+      diff.textContent = changed.length ? `Dari revisi #${parent.revision}, berubah: ${changed.join(", ")}.` : `Isi sama dengan revisi #${parent.revision}.`;
+    }
 
     if (state.activeStoryTab === "cerita") {
       box.appendChild(el("h4", { textContent: plan.title }));
@@ -298,12 +421,21 @@
   async function loadBoard() {
     if (!state.activeProjectId) return;
     try {
-      state.board = await api(`/api/v1/projects/${state.activeProjectId}/board`);
-      if (!findSelectedShot()) {
-        const firstShot = state.board?.scenes?.[0]?.shots?.[0] || null;
-        if (firstShot) {
-          selectShot(firstShot, { scroll: false, skipRender: true });
-        }
+      const projectId = state.activeProjectId;
+      const [board, { assets }] = await Promise.all([
+        api(`/api/v1/projects/${projectId}/board`),
+        api(`/api/v1/projects/${projectId}/assets`)
+      ]);
+      if (projectId !== state.activeProjectId) return;
+      state.board = board;
+      state.boardAssets = assets;
+      const selected = findSelectedShot() ?? board.scenes.flatMap((scene) => scene.shots)[0];
+      if (selected) {
+        selectShot(selected, { skipRender: true });
+      } else {
+        state.selectedShotId = null;
+        document.getElementById("inspector-empty").hidden = false;
+        document.getElementById("form-shot-inspector").hidden = true;
       }
       renderBoard();
     } catch (err) {
@@ -311,7 +443,58 @@
     }
   }
 
+  function renderTakeReview(shot, take) {
+    const preview = el("div", { className: "take-preview" });
+    const note = el("input", { type: "text", value: take.note ?? "", "aria-label": `Catatan take ${take.take_no}` });
+    const action = (label, endpoint, method, payload) => el("button", {
+      type: "button", className: "btn", textContent: label, onClick: async () => {
+        try {
+          await api(`/api/v1/takes/${take.id}/${endpoint}`, { method, body: payload() });
+          await loadBoard();
+        } catch (err) {
+          showError(err.message);
+        }
+      }
+    });
+    return el("details", { className: "take-review" }, [
+      el("summary", { textContent: `Take #${take.take_no} · ${take.is_selected ? "Terpilih · " : ""}${take.review_state}${take.is_stale_revision ? " · revisi lama" : ""}` }),
+      el("p", { className: "muted", textContent: `${take.width ?? "?"}×${take.height ?? "?"} · ${((take.duration_ms ?? 0) / 1000).toFixed(2)} dtk · ${take.output_kind}` }),
+      preview,
+      note,
+      el("div", { className: "row-actions" }, [
+        el("button", { type: "button", className: "btn", textContent: "Pratinjau", onClick: async () => {
+          try {
+            const response = await fetch(`/api/v1/assets/${take.asset_id}/content`, { headers: { "x-flow-token": TOKEN } });
+            if (!response.ok) throw new Error("Media tidak bisa dibaca.");
+            const url = URL.createObjectURL(await response.blob());
+            if (preview.dataset.url) {
+              URL.revokeObjectURL(preview.dataset.url);
+              state.previewUrls.delete(preview.dataset.url);
+            }
+            preview.dataset.url = url;
+            state.previewUrls.add(url);
+            clearNode(preview);
+            preview.appendChild(take.mime?.startsWith("image/")
+              ? el("img", { src: url, alt: `Take ${take.take_no}` })
+              : el("video", { src: url, controls: "", playsinline: "" }));
+          } catch (err) {
+            showError(err.message);
+          }
+        } }),
+        take.is_selected
+          ? action("Batalkan pilihan", "unselect", "POST", () => ({ expected_shot_version: shot.version }))
+          : take.review_state !== "rejected"
+            ? action(`Pilih Take #${take.take_no}`, "select", "POST", () => ({ expected_shot_version: shot.version }))
+            : null,
+        action("Terima", "review", "PATCH", () => ({ review_state: "accepted", note: note.value })),
+        action("Tolak", "review", "PATCH", () => ({ review_state: "rejected", note: note.value }))
+      ])
+    ]);
+  }
+
   function renderBoard() {
+    for (const url of state.previewUrls) URL.revokeObjectURL(url);
+    state.previewUrls.clear();
     const container = document.getElementById("board-scenes-container");
     clearNode(container);
     if (!state.board || (state.board.scenes || []).length === 0) {
@@ -338,29 +521,7 @@
             el("span", { className: `badge ${modeClass}`, textContent: modeLabel })
           ]),
           el("p", { className: "muted", style: "margin:0;", textContent: (rev?.prompt || "").slice(0, 120) || "Belum ada prompt" }),
-          ...(sh.takes && sh.takes.length > 0
-            ? [
-                el("div", { className: "row-actions" }, sh.takes.map((t) =>
-                  el("button", {
-                    type: "button",
-                    className: `btn ${t.is_selected ? "btn-primary" : ""}`,
-                    textContent: t.is_selected ? `Take #${t.take_no} (Terpilih)` : `Pilih Take #${t.take_no}`,
-                    onClick: async () => {
-                      try {
-                        await api(`/api/v1/takes/${t.id}/select`, {
-                          method: "POST",
-                          body: { expected_shot_version: sh.version }
-                        });
-                        await loadBoard();
-                        announce(`Take #${t.take_no} dipilih untuk ${sh.title}.`);
-                      } catch (err) {
-                        showError(err.message);
-                      }
-                    }
-                  })
-                ))
-              ]
-            : []),
+          ...(sh.takes || []).map((take) => renderTakeReview(sh, take)),
           el("div", { className: "row-actions" }, [
             el("button", { type: "button", className: "btn btn-primary", textContent: "Siapkan render", onClick: () => { selectShot(sh, { scroll: false }); openPrepareRenderDialog(sh); } }),
             el("button", { type: "button", className: "btn", textContent: "Inspeksi", onClick: () => selectShot(sh, { scroll: true }) }),
@@ -378,29 +539,6 @@
                 }
               }
             }),
-            ...(sh.takes && sh.takes.length > 0
-              ? [
-                  el("button", {
-                    type: "button",
-                    className: "btn",
-                    textContent: "Putar Take",
-                    onClick: async () => {
-                      try {
-                        const t = sh.takes.find((x) => x.id === sh.selected_take_id) || sh.takes[0];
-                        const r = await fetch(`/api/v1/assets/${t.asset_id}/content`, { headers: { "x-flow-token": TOKEN } });
-                        const blobUrl = URL.createObjectURL(await r.blob());
-                        const prevBox = card.querySelector(".shot-preview");
-                        if (prevBox) {
-                          clearNode(prevBox);
-                          prevBox.appendChild(el("video", { controls: "controls", src: blobUrl }));
-                        }
-                      } catch (err) {
-                        showError(`Gagal memuat preview take: ${err.message}`);
-                      }
-                    }
-                  })
-                ]
-              : []),
             el("button", {
               type: "button",
               className: "btn",
@@ -444,6 +582,7 @@
 
   function selectShot(shot, { scroll = false, skipRender = false } = {}) {
     const rev = shot.active_revision || shot.activeRevision;
+    const sameShot = state.selectedShotId === shot.id;
     state.selectedShotId = shot.id;
     document.getElementById("inspector-empty").hidden = true;
     const form = document.getElementById("form-shot-inspector");
@@ -451,6 +590,17 @@
     document.getElementById("insp-title").value = shot.title || "";
     document.getElementById("insp-mode").value = rev?.operation || "t2v";
     document.getElementById("insp-prompt").value = rev?.prompt || "";
+    for (const [id, kind] of [["insp-image", "image"], ["insp-source-video", "video"]]) {
+      const picker = document.getElementById(id);
+      const previous = sameShot ? picker.value : "";
+      clearNode(picker);
+      picker.appendChild(el("option", { value: "", textContent: "Pilih dari Media" }));
+      for (const asset of state.boardAssets.filter((item) => item.kind === kind)) {
+        picker.appendChild(el("option", { value: asset.id, textContent: asset.relative_path.split("/").at(-1) }));
+      }
+      picker.value = rev?.refs?.find((ref) => ref.asset_id && kind === "image")?.asset_id ?? previous;
+      if (picker.selectedIndex < 0) picker.value = "";
+    }
     if (!skipRender) renderBoard();
     if (scroll) form.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
   }
@@ -469,7 +619,7 @@
     for (const sc of state.board?.scenes || []) {
       for (const s of sc.shots || []) {
         if (s.id === targetShotId) return prevTakeId;
-        prevTakeId = s.selected_take_id || s.takes?.[0]?.id || prevTakeId;
+        prevTakeId = s.selected_take_id || null;
       }
     }
     return null;
@@ -481,34 +631,31 @@
     if (state.selectedShotId !== shot.id) selectShot(shot, { scroll: false });
     const rev = shot.active_revision || shot.activeRevision;
     const op = rev?.operation === "frame_chain" ? "i2v" : (rev?.operation || "t2v");
-    const sourceTakeId = op === "native_extend" ? findPreviousShotTakeId(shot.id) : undefined;
+    const configuredSource = rev?.params?.source_shot_id;
+    const sourceShot = state.board?.scenes?.flatMap((scene) => scene.shots).find((item) => item.id === configuredSource);
+    const sourceTakeId = op === "native_extend" ? (configuredSource ? sourceShot?.selected_take_id : findPreviousShotTakeId(shot.id)) : undefined;
+    const continuation = rev?.operation === "frame_chain";
+    const previousTake = configuredSource ? sourceShot?.selected_take_id : findPreviousShotTakeId(shot.id);
+    if (op === "native_extend" && !sourceTakeId) return showError("Pilih take sumber sebelum menyiapkan Native Extend.");
     const inputs = [];
-    if (op === "i2v") {
-      let frameAssetId = state.derivedFirstFrames[shot.id];
-      if (!frameAssetId) {
-        const prevTake = findPreviousShotTakeId(shot.id);
-        if (prevTake) {
-          try {
-            const chain = await api(`/api/v1/shots/${shot.id}/extract-last-frame`, {
-              method: "POST",
-              body: { source_take_id: prevTake }
-            });
-            frameAssetId = chain.derivedAsset?.id;
-            if (frameAssetId) state.derivedFirstFrames[shot.id] = frameAssetId;
-          } catch {
-            // fallback to any image asset below
-          }
-        }
-      }
-      if (!frameAssetId) {
-        const imgAssets = await api(`/api/v1/projects/${state.activeProjectId}/assets?kind=image`);
-        frameAssetId = imgAssets.assets?.[0]?.id;
-      }
-      if (frameAssetId) {
-        inputs.push({ role: "first_frame", assetId: frameAssetId });
-      }
-    }
     try {
+      if (op === "i2v" && continuation) {
+        if (!previousTake) throw new Error("Pilih take sumber sebelum membuat Frame Chaining.");
+        let frame = state.derivedFirstFrames[shot.id];
+        if (frame?.sourceTakeId !== previousTake) {
+          const chain = await api(`/api/v1/shots/${shot.id}/extract-last-frame`, {
+            method: "POST",
+            body: { source_take_id: previousTake }
+          });
+          frame = { sourceTakeId: previousTake, assetId: chain.derivedAsset.id };
+          state.derivedFirstFrames[shot.id] = frame;
+        }
+        inputs.push({ role: "first_frame", assetId: frame.assetId });
+      } else if (["i2v", "r2v", "i2i"].includes(op)) {
+        const imageId = document.getElementById("insp-image").value;
+        if (!imageId && op !== "r2v") throw new Error("Pilih gambar referensi di Shot Inspector.");
+        if (imageId) inputs.push({ role: op === "i2v" ? "first_frame" : "character", assetId: imageId });
+      }
       const prepared = await api("/api/v1/render-plans", {
         method: "POST",
         body: {
@@ -522,20 +669,26 @@
           aspect: state.board.project.aspect
         }
       });
-      state.pendingRenderPlan = prepared.plan;
-      const body = document.getElementById("dlg-approve-body");
-      clearNode(body);
-      body.appendChild(el("p", { textContent: `Shot: ${shot.title} · Provider: ${prepared.quote.engine || "mock"}` }));
-      body.appendChild(el("p", { className: "tabular", textContent: `Batas maksimum: ${prepared.max_credits ?? "Tidak diketahui"} kredit · Berlaku hingga: ${prepared.plan.expires_at}` }));
-      const chk = document.getElementById("chk-approve-explicit");
-      const btn = document.getElementById("btn-approve-submit");
-      chk.checked = false;
-      btn.disabled = true;
-      btn.textContent = `Setujui & masukkan antrean — maksimum ${prepared.max_credits ?? "?"} kredit`;
-      document.getElementById("dialog-approve-render").showModal();
+      showRenderPlan(prepared, shot.title);
     } catch (err) {
       showError(`Gagal menyiapkan kuota render: ${err.message}`);
     }
+  }
+
+  function showRenderPlan({ plan, quote, max_credits: cap }, title = "Shot") {
+    if (plan.state !== "prepared" || Date.parse(plan.expires_at) <= Date.now() || quote.status !== "verified") {
+      throw new Error("Render plan tidak siap atau sudah kedaluwarsa. Siapkan kuota baru.");
+    }
+    const request = JSON.parse(plan.request_json);
+    state.pendingRenderPlan = plan;
+    const body = document.getElementById("dlg-approve-body");
+    clearNode(body);
+    body.appendChild(el("p", { textContent: `${title} · ${request.engine} · ${request.operation} · ${request.aspect} · ${request.count} output` }));
+    body.appendChild(el("p", { className: "tabular", textContent: `Maksimum ${cap} kredit · Berlaku hingga ${new Date(plan.expires_at).toLocaleTimeString()}` }));
+    body.appendChild(el("pre", { className: "request-preview", textContent: JSON.stringify(request, null, 2) }));
+    document.getElementById("chk-approve-explicit").checked = false;
+    document.getElementById("btn-approve-submit").disabled = true;
+    document.getElementById("dialog-approve-render").showModal();
   }
 
   async function loadCharactersAndAssets() {
@@ -565,25 +718,86 @@
     }
   }
 
+  function openReconcileDialog(context) {
+    state.reconciliation = context;
+    document.getElementById("reconcile-evidence").textContent = JSON.stringify(context.attempts, null, 2);
+    document.getElementById("reconcile-resolution").value = "failed_safe";
+    document.getElementById("reconcile-resolution").disabled = context.flowAgent === true;
+    document.getElementById("reconcile-note").value = "";
+    document.getElementById("reconcile-amount").value = "";
+    document.getElementById("dialog-reconcile").showModal();
+  }
+
+  document.getElementById("btn-reconcile-cancel").addEventListener("click", () => document.getElementById("dialog-reconcile").close());
+  document.getElementById("form-reconcile").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const { url, flowAgent } = state.reconciliation;
+    const operator_note = document.getElementById("reconcile-note").value.trim();
+    const charge = document.getElementById("reconcile-amount").valueAsNumber;
+    const resolution = document.getElementById("reconcile-resolution").value;
+    if (!operator_note || !Number.isInteger(charge) || charge < 0 || (!flowAgent && resolution === "failed_safe" && charge !== 0)) {
+      return showError("Catat hasil pemeriksaan dan jumlah kredit yang terverifikasi.");
+    }
+    try {
+      const body = flowAgent ? { operator_note, charge_credits: charge } : { operator_note, resolution, charge_amount: charge };
+      await api(url, { method: "POST", body });
+      document.getElementById("dialog-reconcile").close();
+      await Promise.all([loadQueue(), refreshHealthAndProjects()]);
+      announce("Hasil rekonsiliasi tersimpan.");
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
   async function loadQueue() {
     const q = await api(`/api/v1/jobs${state.activeProjectId ? `?project_id=${encodeURIComponent(state.activeProjectId)}` : ""}`);
     const list = document.getElementById("queue-list");
     clearNode(list);
-    document.getElementById("queue-badge").textContent = `Antrean: ${(q.jobs || []).length}`;
+    document.getElementById("queue-badge").textContent = `Antrean: ${(q.jobs || []).filter((job) => ["QUEUED", "RUNNING", "SUBMITTING", "SUBMITTED", "DOWNLOADING"].includes(job.state)).length}`;
     if ((q.jobs || []).length === 0) {
       list.appendChild(el("p", { className: "muted", textContent: "Belum ada pekerjaan render." }));
       return;
     }
     for (const j of q.jobs) {
       const row = el("div", { className: "card" }, [
-        el("div", { className: "card-header", style: "margin-bottom:4px;" }, [
+        el("div", { className: "card-header" }, [
           el("strong", { textContent: `Job ${j.id.slice(0, 8)} · ${j.kind}` }),
           el("span", { className: `badge ${j.state === "UNKNOWN" ? "badge-warning" : j.state === "COMPLETE" ? "badge-success" : ""}`, textContent: j.state })
         ]),
-        j.state === "UNKNOWN"
-          ? el("p", { className: "muted", textContent: "Status pengiriman belum pasti. Google mungkin sudah memproses dan menagih. Jangan ulangi." })
-          : el("p", { className: "muted", textContent: `Tahap: ${j.stage || j.state}` })
+        el("p", { className: "muted", textContent: j.reason_code || j.stage || j.state })
       ]);
+      const actions = el("div", { className: "row-actions" });
+      const jobAction = (label, action, body = {}) => el("button", {
+        type: "button", className: "btn", textContent: label, onClick: async (event) => {
+          const button = event.currentTarget;
+          button.disabled = true;
+          try {
+            await api(`/api/v1/jobs/${j.id}/${action}`, { method: "POST", body });
+            await loadQueue();
+            await refreshHealthAndProjects();
+          } catch (err) {
+            showError(err.message);
+            button.disabled = false;
+          }
+        }
+      });
+      if (j.state === "QUEUED") actions.appendChild(jobAction("Jalankan render disetujui", "run"));
+      if (["QUEUED", "RUNNING", "SUBMITTING", "SUBMITTED"].includes(j.state)) {
+        actions.appendChild(jobAction(["QUEUED", "RUNNING"].includes(j.state) ? "Batalkan" : "Hentikan pemantauan lokal", "cancel"));
+      }
+      if (j.state === "DOWNLOAD_FAILED") actions.appendChild(jobAction("Pulihkan unduhan", "recover-download"));
+      if (["UNKNOWN", "ABANDONED"].includes(j.state)) {
+        row.appendChild(el("p", { className: "muted", textContent: "Provider mungkin sudah memproses dan menagih. Periksa riwayat provider sebelum mencatat hasil." }));
+        actions.appendChild(el("button", { type: "button", className: "btn", textContent: "Tinjau bukti & rekonsiliasi", onClick: async () => {
+          try {
+            const { attempts } = await api(`/api/v1/jobs/${j.id}`);
+            openReconcileDialog({ attempts, url: `/api/v1/jobs/${j.id}/reconcile` });
+          } catch (error) {
+            showError(error.message);
+          }
+        } }));
+      }
+      row.appendChild(actions);
       list.appendChild(row);
     }
   }
@@ -593,43 +807,91 @@
     const box = document.getElementById("ledger-summary");
     clearNode(box);
     const p = data.projection;
-    box.appendChild(el("p", { className: "tabular", textContent: `Reserved: ${p.reserved} · Confirmed: ${p.charged} · Unknown Hold: ${p.unknownHeld} · Sisa Budget Proyek: ${p.remainingProjectBudget ?? "Tanpa batas"}` }));
+    box.appendChild(el("p", { className: "tabular", textContent: `Reservasi: ${p.activeReserves} · Tercatat: ${p.confirmedCharges} · Ditahan: ${p.unknownHolds} · Sisa anggaran: ${p.remainingProjectBudget ?? "Tanpa batas"}` }));
+    for (const entry of data.events) {
+      box.appendChild(el("p", { className: "muted", textContent: `${new Date(entry.created_at).toLocaleString()} · ${entry.event_type} · ${entry.amount} kredit · ${entry.certainty}` }));
+    }
   }
 
   function collectSelectedVideoTakes() {
-    const takes = [];
-    for (const sc of state.board?.scenes || []) {
-      for (const sh of sc.shots || []) {
-        const chosen = (sh.takes || []).find((t) => t.id === sh.selected_take_id) || (sh.takes || [])[0];
-        if (chosen && chosen.mime && chosen.mime.startsWith("video/")) {
-          takes.push({ shotTitle: sh.title, ...chosen });
-        }
-      }
+    return (state.board?.scenes || []).flatMap((scene) => scene.shots.flatMap((shot) => {
+      const take = shot.takes?.find((item) => item.id === shot.selected_take_id && item.mime?.startsWith("video/"));
+      return take ? [{ ...take, shotTitle: shot.title }] : [];
+    }));
+  }
+
+  function renderTimelineClips() {
+    const summary = document.getElementById("timeline-summary");
+    clearNode(summary);
+    const updateDuration = () => {
+      const duration = state.timelineClips.reduce((total, clip) => total + Math.max(0, clip.out_ms - clip.in_ms), 0);
+      document.getElementById("timeline-duration-badge").textContent = `Durasi perkiraan: ${(duration / 1000).toFixed(1)} dtk`;
+    };
+    updateDuration();
+    if (!state.timelineClips.length) {
+      summary.textContent = "Pilih take video di Storyboard untuk menyusun timeline.";
+      return;
     }
-    return takes;
+    state.timelineClips.forEach((clip, index) => {
+      const duration = clip.duration_ms / 1000;
+      const trimField = (key, label) => {
+        const input = el("input", { type: "number", step: "0.001", min: 0, max: duration, value: clip[key] / 1000 });
+        input.addEventListener("input", () => {
+          clip[key] = Math.round(input.valueAsNumber * 1000);
+          updateDuration();
+        });
+        return el("label", { className: "field" }, [label, input]);
+      };
+      const move = (offset, label) => el("button", { type: "button", className: "btn",
+        disabled: state.timelineClips[index + offset] ? null : "", textContent: label, onClick: () => {
+          const next = index + offset;
+          [state.timelineClips[index], state.timelineClips[next]] = [state.timelineClips[next], state.timelineClips[index]];
+          renderTimelineClips();
+        }
+      });
+      summary.appendChild(el("div", { className: "card" }, [
+        el("strong", { textContent: `${index + 1}. ${clip.shotTitle} · Take #${clip.take_no} · ${duration.toFixed(2)} dtk` }),
+        el("div", { className: "form-grid" }, [trimField("in_ms", "Mulai (detik)"), trimField("out_ms", "Akhir (detik)")]),
+        el("div", { className: "row-actions" }, [move(-1, "Naik"), move(1, "Turun")])
+      ]));
+    });
   }
 
   async function loadTimelineView() {
-    if (!state.activeProjectId) return;
-    await loadBoard();
-    const chosen = collectSelectedVideoTakes();
-    const summary = document.getElementById("timeline-summary");
-    const durBadge = document.getElementById("timeline-duration-badge");
-    clearNode(summary);
-    const totalMs = chosen.reduce((sum, t) => sum + (t.duration_ms || 0), 0);
-    durBadge.textContent = `Durasi aktual: ${(totalMs / 1000).toFixed(1)} detik (${chosen.length} klip)`;
-    if (chosen.length === 0) {
-      summary.appendChild(el("p", { className: "muted", textContent: "Belum ada take video terpilih. Buka Board → klik 'Siapkan render' pada tiap shot → setujui → klik 'Pilih Take'." }));
+    const projectId = state.activeProjectId;
+    if (!projectId) return;
+    const [, { assets }] = await Promise.all([loadBoard(), api(`/api/v1/projects/${projectId}/assets?kind=audio`)]);
+    if (projectId !== state.activeProjectId) return;
+    const selected = collectSelectedVideoTakes();
+    const current = new Set(selected.map((take) => take.id));
+    state.timelineClips = state.timelineClips.filter((take) => current.has(take.id));
+    const previous = new Set(state.timelineClips.map((take) => take.id));
+    state.timelineClips.push(...selected.filter((take) => !previous.has(take.id)).map((take) => ({ ...take, in_ms: 0, out_ms: take.duration_ms })));
+    renderTimelineClips();
+    const audioBox = document.getElementById("timeline-audio");
+    if (audioBox.dataset.projectId === projectId) {
+      for (const select of audioBox.querySelectorAll("select")) {
+        const old = select.value;
+        clearNode(select);
+        select.appendChild(el("option", { value: "", textContent: "Tanpa audio tambahan" }));
+        for (const asset of assets) select.appendChild(el("option", { value: asset.id, textContent: asset.relative_path.split("/").at(-1) }));
+        select.value = assets.some((asset) => asset.id === old) ? old : "";
+      }
+      state.timelineAudio = assets;
       return;
     }
-    for (let i = 0; i < chosen.length; i++) {
-      const t = chosen[i];
-      summary.appendChild(
-        el("div", { className: "card" }, [
-          el("strong", { textContent: `${i + 1}. ${t.shotTitle} — Take #${t.take_no} (${t.output_kind})` }),
-          el("div", { className: "muted tabular", textContent: `Durasi terukur: ${((t.duration_ms || 0) / 1000).toFixed(1)}d · ${t.width || "?"}×${t.height || "?"}` })
-        ])
-      );
+    state.timelineAudio = assets;
+    audioBox.dataset.projectId = projectId;
+    clearNode(audioBox);
+    for (const [track, label] of [["narration", "Narasi"], ["music", "Musik"]]) {
+      const select = el("select", { id: `audio-${track}` }, [
+        el("option", { value: "", textContent: "Tanpa audio tambahan" }),
+        ...assets.map((asset) => el("option", { value: asset.id, textContent: asset.relative_path.split("/").at(-1) }))
+      ]);
+      audioBox.appendChild(el("label", { className: "field" }, [label, select]));
+      audioBox.appendChild(el("label", { className: "field" }, [`Gain ${label} (dB)`,
+        el("input", { id: `audio-${track}-gain`, type: "number", min: "-60", max: "12", step: "1", value: track === "music" ? "-12" : "0" })
+      ]));
     }
   }
 
@@ -694,8 +956,8 @@
   });
 
   document.getElementById("project-switcher").addEventListener("change", (e) => {
-    state.activeProjectId = e.target.value || null;
-    if (state.currentView === "board") loadBoard();
+    activateProject(e.target.value || null);
+    switchView(state.currentView);
   });
 
   document.getElementById("btn-demo-mock").addEventListener("click", createDemoMockProject);
@@ -712,7 +974,7 @@
           target_ms: Number(document.getElementById("new-proj-target").value) * 1000
         }
       });
-      state.activeProjectId = created.project.id;
+      activateProject(created.project.id);
       document.getElementById("new-proj-title").value = "";
       await refreshHealthAndProjects();
       announce("Proyek baru dibuat.");
@@ -725,7 +987,10 @@
     btn.addEventListener("click", () => {
       state.planningMode = btn.dataset.planMode;
       document.querySelectorAll("[data-plan-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
-      document.getElementById("manual-import-panel").hidden = state.planningMode !== "manual";
+      document.getElementById("manual-import-panel").hidden = state.planningMode === "full_ai";
+      document.getElementById("creative-provider").disabled = state.planningMode === "manual";
+      document.getElementById("btn-generate-proposal").textContent = state.planningMode === "full_ai" ? "Buat Proposal AI" : "Simpan Brief Lokal";
+      renderProposalTabs();
     });
   });
 
@@ -742,64 +1007,142 @@
     panel.hidden = !panel.hidden;
   });
 
-  document.getElementById("form-story-brief").addEventListener("submit", async (e) => {
-    e.preventDefault();
+  async function saveBriefFromForm() {
+    if (!state.activeProjectId) {
+      const created = await api("/api/v1/projects", {
+        method: "POST",
+        body: { title: document.getElementById("brief-title").value.trim() || "Proyek Cerita", aspect: document.getElementById("brief-aspect").value }
+      });
+      activateProject(created.project.id);
+      await refreshHealthAndProjects();
+    }
+    const { brief } = await api(`/api/v1/projects/${state.activeProjectId}/story-briefs`, {
+      method: "POST",
+      body: {
+        schema_version: 1,
+        title: document.getElementById("brief-title").value.trim(),
+        prompt: document.getElementById("brief-prompt").value.trim(),
+        aspect: document.getElementById("brief-aspect").value,
+        target_duration_ms: Number(document.getElementById("brief-duration").value),
+        language: document.getElementById("brief-lang").value.trim()
+      }
+    });
+    state.latestBrief = brief;
+    state.briefs.unshift(brief);
+    return brief;
+  }
+
+  const creativeProvider = () => document.getElementById("creative-provider").value;
+  const lockedFields = () => [...document.querySelectorAll("[data-lock-field]:checked")].map((input) => input.dataset.lockField);
+  const sections = { cerita: "story", karakter: "characters", set: "environments", storyboard: "storyboard", prompts: "production" };
+
+  function showCreativeConsent({ run, preview }) {
+    if (run.state !== "PREPARED" || !preview) {
+      throw new Error("Permintaan ini belum memiliki pratinjau yang valid untuk disetujui.");
+    }
+    state.pendingCreativeRun = run;
+    const isFlowAgent = run.provider === "flow_agent";
+    const dialog = document.getElementById(isFlowAgent ? "dialog-flow-agent-consent" : "dialog-creative-consent");
+    const body = document.getElementById(isFlowAgent ? "dlg-fa-body" : "dlg-cr-body");
+    const button = document.getElementById(isFlowAgent ? "btn-fa-send" : "btn-cr-submit");
+    const consent = document.getElementById(isFlowAgent ? "chk-fa-explicit" : "chk-cr-explicit");
+    const request = JSON.parse(run.request_json);
+    if (!isFlowAgent) {
+      const local = ["mock", "local"].includes(run.provider);
+      document.getElementById("dlg-cr-title").textContent = local ? "Jalankan proposal lokal" : "Persetujuan query Creative Provider";
+      document.getElementById("creative-consent-description").textContent = local
+        ? "Permintaan diproses di komputer ini."
+        : "Mengirim satu permintaan teks ke API eksternal. Biaya API terpisah dari kredit Google Flow.";
+      button.textContent = local ? "Jalankan di komputer ini" : "Kirim 1 Permintaan";
+    }
+    clearNode(body);
+    body.appendChild(el("p", { textContent: `Provider ${run.provider} · Model ${run.model}` }));
+    body.appendChild(el("p", { textContent: `Batas ${isFlowAgent ? "lokal" : "permintaan"} · Input ${run.max_input_tokens} · Output ${run.max_output_tokens} token` }));
+    if (isFlowAgent) {
+      const context = request.flowAgentContext;
+      body.appendChild(el("p", { textContent: `Akun ${context.accountId} · Proyek ${context.flowProjectId} · Sesi ${context.sessionId} · Konfirmasi Always` }));
+    }
+    body.appendChild(el("pre", { className: "request-preview", textContent: preview.text ?? JSON.stringify(preview.messages, null, 2) }));
+    consent.checked = false;
+    button.disabled = true;
+    dialog.showModal();
+  }
+
+  async function prepareCreative(briefId, refinement = {}) {
+    const provider = creativeProvider();
+    if (provider === "mcp_handoff") {
+      document.getElementById("manual-import-panel").hidden = false;
+      return announce("Gunakan impor JSON untuk memasukkan proposal dari agen lain.");
+    }
+    let context;
+    if (provider === "flow_agent") {
+      const { flow_agent: flowAgent } = await api("/api/v1/creative/providers");
+      const readiness = flowAgent.readiness;
+      if (!readiness.ready || !readiness.raw) {
+        document.getElementById("manual-import-panel").hidden = false;
+        throw new Error(`Flow Agent ${readiness.status}. Salin prompt ke Flow lalu impor hasil JSON secara manual.`);
+      }
+      const raw = readiness.raw;
+      context = {
+        accountId: raw.accountId,
+        flowProjectId: raw.flowProjectId,
+        sessionId: raw.sessionId,
+        capabilityFingerprint: raw.capabilityFingerprint,
+        confirmationPolicy: "always",
+        purpose: "planning_only",
+        maxQueries: 1,
+        maxInputChars: 64000,
+        maxResponseChars: 60000
+      };
+    }
+    const result = await api(`/api/v1/projects/${state.activeProjectId}/creative-runs/prepare`, {
+      method: "POST",
+      body: { brief_id: briefId, provider, ...refinement, flow_agent_context: context, execute_now: provider === "mock" || provider === "local" }
+    });
+    if (result.proposal) {
+      showProposal(result.proposal);
+      announce(`Revisi #${result.proposal.revision} dari ${provider} · ${result.proposal.status}.`);
+    } else if (result.requiresConsent) {
+      showCreativeConsent(result);
+    } else {
+      throw new Error(result.error || `Provider berakhir pada status ${result.run?.state}.`);
+    }
+  }
+
+  document.getElementById("form-story-brief").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = document.getElementById("btn-generate-proposal");
+    button.disabled = true;
     try {
-      if (!state.activeProjectId) {
-        const created = await api("/api/v1/projects", {
-          method: "POST",
-          body: { title: document.getElementById("brief-title").value.trim() || "Proyek Cerita", aspect: document.getElementById("brief-aspect").value }
-        });
-        state.activeProjectId = created.project.id;
-        await refreshHealthAndProjects();
+      const brief = await saveBriefFromForm();
+      if (state.planningMode !== "full_ai") {
+        document.getElementById("manual-import-panel").hidden = false;
+        return announce("Brief tersimpan lokal. Impor proposal atau lanjutkan dari revisi yang ada.");
       }
-      const briefRes = await api(`/api/v1/projects/${state.activeProjectId}/story-briefs`, {
-        method: "POST",
-        body: {
-          schema_version: 1,
-          title: document.getElementById("brief-title").value.trim(),
-          prompt: document.getElementById("brief-prompt").value.trim(),
-          aspect: document.getElementById("brief-aspect").value,
-          target_duration_ms: Number(document.getElementById("brief-duration").value),
-          language: document.getElementById("brief-lang").value.trim()
-        }
-      });
-      state.latestBrief = briefRes.brief;
-      const provider = document.getElementById("creative-provider").value;
-      const runRes = await api(`/api/v1/projects/${state.activeProjectId}/creative-runs/prepare`, {
-        method: "POST",
-        body: { brief_id: briefRes.brief.id, provider, execute_now: provider === "mock" || provider === "local" }
-      });
-      if (runRes.proposal) {
-        state.latestProposal = runRes.proposal;
-        renderProposalTabs();
-        announce(`Proposal AI (${provider}) siap ditinjau (0 kredit Flow terpakai).`);
-      } else if (runRes.requiresConsent && runRes.run) {
-        state.pendingCreativeRun = runRes.run;
-        const body = document.getElementById("dlg-cr-body");
-        clearNode(body);
-        body.appendChild(el("p", { textContent: `Provider: ${runRes.run.provider} · Model: ${runRes.run.model}` }));
-        body.appendChild(el("p", { className: "tabular", textContent: `Batas token: input maks ${runRes.run.max_input_tokens}, output maks ${runRes.run.max_output_tokens}` }));
-        const chk = document.getElementById("chk-cr-explicit");
-        chk.checked = false;
-        document.getElementById("btn-cr-submit").disabled = true;
-        document.getElementById("dialog-creative-consent").showModal();
-      }
+      await prepareCreative(brief.id);
     } catch (err) {
       showError(err.message);
+    } finally {
+      button.disabled = false;
     }
+  });
+
+  document.getElementById("manual-json-file").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 512 * 1024) return showError("File StoryPlan melebihi 512 KiB.");
+    document.getElementById("manual-json-input").value = await file.text();
   });
 
   document.getElementById("btn-import-json").addEventListener("click", async () => {
     try {
-      if (!state.activeProjectId || !state.latestBrief) return showError("Buat brief proyek terlebih dahulu.");
+      if (!state.latestBrief) await saveBriefFromForm();
       const raw = document.getElementById("manual-json-input").value;
       const res = await api(`/api/v1/projects/${state.activeProjectId}/story-proposals`, {
         method: "POST",
         body: { brief_id: state.latestBrief.id, origin: "manual", raw_json_text: raw }
       });
-      state.latestProposal = res.proposal;
-      renderProposalTabs();
+      showProposal(res.proposal);
       announce("Proposal JSON manual tervalidasi dan diimpor.");
     } catch (err) {
       showError(err.message);
@@ -812,7 +1155,7 @@
       const proj = await api(`/api/v1/projects/${state.activeProjectId}`);
       await api(`/api/v1/story-proposals/${state.latestProposal.id}/apply`, {
         method: "POST",
-        headers: { "idempotency-key": `ui-apply-${state.latestProposal.id}-${Date.now()}` },
+        headers: { "idempotency-key": `ui-apply-${state.latestProposal.id}` },
         body: { expected_project_version: proj.project.version, plan_hash: state.latestProposal.plan_hash, mode: "append" }
       });
       switchView("board");
@@ -834,33 +1177,68 @@
         method: "POST",
         body: { source_take_id: prevTake }
       });
-      state.derivedFirstFrames[shot.id] = chain.derivedAsset.id;
+      state.derivedFirstFrames[shot.id] = { sourceTakeId: prevTake, assetId: chain.derivedAsset.id };
       announce(`Frame terakhir diekstrak (${chain.derivedAsset.width}×${chain.derivedAsset.height} PNG). ${chain.audioCaveat}`);
     } catch (err) {
       showError(err.message);
     }
   });
 
-  document.getElementById("btn-export-mp4").addEventListener("click", async () => {
+  document.getElementById("btn-add-caption").addEventListener("click", () => {
+    const row = el("div", { className: "form-grid caption-row" }, [
+      el("label", { className: "field" }, ["Mulai subtitle (detik)", el("input", { "data-caption": "start", type: "number", min: 0, step: "0.001", value: 0 })]),
+      el("label", { className: "field" }, ["Akhir subtitle (detik)", el("input", { "data-caption": "end", type: "number", min: 0, step: "0.001", value: 2 })]),
+      el("label", { className: "field" }, ["Teks subtitle", el("input", { "data-caption": "text", type: "text" })])
+    ]);
+    row.appendChild(el("button", { type: "button", className: "btn", textContent: "Hapus subtitle", onClick: () => row.remove() }));
+    document.getElementById("timeline-captions").appendChild(row);
+  });
+
+  document.getElementById("btn-export-mp4").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
     if (!state.activeProjectId) return showError("Pilih proyek terlebih dahulu.");
-    const chosen = collectSelectedVideoTakes();
-    if (chosen.length === 0) return showError("Belum ada take video yang dirender. Render minimal 1 shot di tab Board.");
+    const chosen = state.timelineClips;
+    if (!chosen.length) return showError("Pilih minimal satu take video pada Storyboard.");
+    button.disabled = true;
     try {
-      announce("Menyusun timeline dan melakukan export MP4 lokal dengan FFmpeg...");
+      const audio_clips = ["narration", "music"].flatMap((track) => {
+        const selected = state.timelineAudio.find((asset) => asset.id === document.getElementById(`audio-${track}`)?.value);
+        if (!selected) return [];
+        const field = document.getElementById(`audio-${track}-gain`);
+        if (!field.checkValidity() || !Number.isFinite(field.valueAsNumber)) throw new Error("Gain audio di luar rentang.");
+        return [{ track, asset_id: selected.id, gain_db: field.valueAsNumber }];
+      });
+      const captions = [...document.querySelectorAll(".caption-row")].map((row) => {
+        const startMs = Math.round(row.querySelector('[data-caption="start"]').valueAsNumber * 1000);
+        const endMs = Math.round(row.querySelector('[data-caption="end"]').valueAsNumber * 1000);
+        const text = row.querySelector('[data-caption="text"]').value.trim();
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs < 0 || endMs <= startMs || !text) {
+          throw new Error("Lengkapi teks dan waktu subtitle yang valid.");
+        }
+        return { startMs, endMs, text };
+      });
+      announce("Menyusun timeline dan mengekspor MP4 lokal.");
       const tlRes = await api(`/api/v1/projects/${state.activeProjectId}/timelines`, {
         method: "POST",
-        body: { take_ids: chosen.map((t) => t.id), settings: { aspect: state.board?.project?.aspect || "16:9" } }
+        body: {
+          take_ids: chosen.map((take) => take.id),
+          selected_only: true,
+          trims: Object.fromEntries(chosen.map((take) => [take.id, { in_ms: take.in_ms, out_ms: take.out_ms }])),
+          audio_clips,
+          settings: { aspect: state.board?.project?.aspect || "16:9" }
+        }
       });
       const preset = document.getElementById("export-preset").value;
-      const capText = document.getElementById("export-caption").value.trim();
-      const captions = capText ? [{ startMs: 0, endMs: Math.min(5000, tlRes.timeline.video_duration_ms), text: capText }] : [];
+      const opening = document.getElementById("export-caption").value.trim();
+      if (opening) captions.unshift({ startMs: 0, endMs: Math.min(5000, tlRes.timeline.video_duration_ms), text: opening });
       const expRes = await api(`/api/v1/timelines/${tlRes.timeline.id}/export`, {
         method: "POST",
-        body: { preset, fit: "contain", fps: 30, captions }
+        body: { preset, fit: "contain", fps: 30, captions, burn_captions: document.getElementById("burn-captions").checked }
       });
 
       // Fetch playable MP4 using authenticated header into safe local Blob URL (no token in URL!)
       const videoRes = await fetch(`/api/v1/assets/${expRes.asset.id}/content`, { headers: { "x-flow-token": TOKEN } });
+      if (!videoRes.ok) throw new Error("File MP4 tidak bisa dibaca.");
       const blob = await videoRes.blob();
       if (state.lastExportBlobUrl) URL.revokeObjectURL(state.lastExportBlobUrl);
       state.lastExportBlobUrl = URL.createObjectURL(blob);
@@ -879,6 +1257,8 @@
       announce(`Export MP4 selesai (${(expRes.probe.durationMs / 1000).toFixed(1)} detik, 0 kredit).`);
     } catch (err) {
       showError(`Gagal export MP4: ${err.message}`);
+    } finally {
+      button.disabled = false;
     }
   });
 
@@ -892,7 +1272,7 @@
     try {
       const plan = state.pendingRenderPlan;
       const nonceRes = await api("/api/v1/ui-nonces", { method: "POST", body: { purpose: "render_approve", entity_id: plan.id } });
-      await api(`/api/v1/render-plans/${plan.id}/approve`, {
+      const { job } = await api(`/api/v1/render-plans/${plan.id}/approve`, {
         method: "POST",
         headers: { "idempotency-key": `approve-${plan.id}` },
         body: {
@@ -906,15 +1286,28 @@
       document.getElementById("dialog-approve-render").close();
       await loadQueue();
       await loadBoard();
-      announce("Render mock selesai dan take baru tersedia.");
+      announce(job.state === "COMPLETE" ? "Render selesai. Pilih take di Storyboard." : `Status render: ${job.state}.`);
     } catch (err) {
       showError(err.message);
     }
   });
 
   document.getElementById("btn-refresh-queue").addEventListener("click", loadQueue);
-  document.getElementById("btn-fa-cancel").addEventListener("click", () => {
-    document.getElementById("dialog-flow-agent-consent").close();
+
+  document.getElementById("btn-import-take").addEventListener("click", async () => {
+    const shot = findSelectedShot();
+    const assetId = document.getElementById("insp-source-video").value;
+    if (!shot || !assetId) return showError("Pilih shot dan video dari Media.");
+    try {
+      const { take } = await api(`/api/v1/shots/${shot.id}/import-take`, {
+        method: "POST",
+        body: { asset_id: assetId, expected_shot_version: shot.version }
+      });
+      await loadBoard();
+      announce(`Take #${take.take_no} ditambahkan dari video lokal. Tinjau dan pilih jika akan dipakai.`);
+    } catch (err) {
+      showError(err.message);
+    }
   });
 
   document.getElementById("form-shot-inspector").addEventListener("submit", async (e) => {
@@ -969,43 +1362,98 @@
     }
   });
 
-  document.getElementById("btn-refine-section").addEventListener("click", async () => {
-    if (!state.activeProjectId || !state.latestBrief || !state.latestProposal) return;
+  document.getElementById("btn-refine-section").addEventListener("click", async (event) => {
+    if (!state.latestProposal || state.planningMode === "manual") return;
+    const button = event.currentTarget;
+    button.disabled = true;
     try {
-      const locked = [...document.querySelectorAll("[data-lock-field]:checked")].map((i) => i.dataset.lockField);
-      const tabToSection = { cerita: "story", karakter: "characters", set: "environments", storyboard: "storyboard", prompts: "production" };
-      const section = tabToSection[state.activeStoryTab] || "storyboard";
-      const instructions = document.getElementById("refine-instruction").value.trim() || "perjelas detail visual";
-      const res = await api(`/api/v1/projects/${state.activeProjectId}/creative-runs/prepare`, {
-        method: "POST",
-        body: {
-          brief_id: state.latestBrief.id,
-          prior_proposal_id: state.latestProposal.id,
-          section,
-          locked_fields: locked,
-          instructions,
-          provider: "mock",
-          execute_now: true
-        }
+      const section = document.getElementById("refine-whole").checked ? null : sections[state.activeStoryTab];
+      await prepareCreative(state.latestProposal.brief_id, {
+        prior_proposal_id: state.latestProposal.id,
+        section,
+        target_shot_id: ["storyboard", "production"].includes(section) ? document.getElementById("refine-shot").value || null : null,
+        locked_fields: lockedFields(),
+        instructions: document.getElementById("refine-instruction").value.trim()
       });
-      if (res.proposal) {
-        state.latestProposal = res.proposal;
-        renderProposalTabs();
-        announce(`Revisi #${res.proposal.revision} selesai (bagian ${section}; field terkunci dipertahankan).`);
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      button.disabled = state.planningMode === "manual" || state.latestProposal?.status === "invalid";
+    }
+  });
+
+  document.getElementById("proposal-history").addEventListener("change", (event) => {
+    state.latestProposal = state.proposals.find((item) => item.id === event.target.value);
+    renderProposalTabs();
+  });
+
+  document.getElementById("btn-proposal-edit").addEventListener("click", () => {
+    const plan = JSON.parse(state.latestProposal.plan_json);
+    state.editingFields = {
+      cerita: ["title", "synopsis", "story_beats", "script"],
+      karakter: ["characters"],
+      set: ["environments"],
+      storyboard: ["scenes"],
+      prompts: ["scenes", "assumptions", "warnings"]
+    }[state.activeStoryTab];
+    const editor = document.getElementById("proposal-edit-json");
+    editor.value = JSON.stringify(Object.fromEntries(state.editingFields.map((key) => [key, plan[key]])), null, 2);
+    document.getElementById("form-proposal-edit").hidden = false;
+    editor.focus();
+  });
+
+  async function saveProposalRevision(parentId, plan) {
+    const { proposal } = await api(`/api/v1/story-proposals/${parentId}/revisions`, {
+      method: "POST",
+      body: { plan, locked_fields: lockedFields() }
+    });
+    showProposal(proposal);
+    announce(`Revisi #${proposal.revision} tersimpan. Gunakan Terapkan untuk memperbarui storyboard.`);
+  }
+
+  document.getElementById("form-proposal-edit").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const edited = JSON.parse(document.getElementById("proposal-edit-json").value);
+      if (!edited || Array.isArray(edited) || typeof edited !== "object" ||
+          Object.keys(edited).some((key) => !state.editingFields.includes(key))) {
+        throw new Error("Edit hanya field pada bagian ini.");
       }
+      const plan = { ...JSON.parse(state.latestProposal.plan_json), ...edited };
+      await saveProposalRevision(state.latestProposal.id, plan);
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  document.getElementById("btn-proposal-revert").addEventListener("click", async () => {
+    try {
+      await saveProposalRevision(state.proposals[0].id, JSON.parse(state.latestProposal.plan_json));
     } catch (err) {
       showError(err.message);
     }
   });
 
   document.getElementById("btn-copy-flow-prompt").addEventListener("click", async () => {
-    const promptText = `Text-only planning prompt (DO NOT generate media): ${document.getElementById("brief-prompt").value.trim()}`;
     try {
-      await navigator.clipboard.writeText(promptText);
-      announce("Prompt teks untuk Flow disalin ke clipboard (tanpa panggilan jaringan).");
-    } catch {
-      document.getElementById("manual-import-panel").hidden = false;
-      announce("Clipboard dibatasi browser; gunakan panel Tempel / Impor JSON di bawah.");
+      const brief = await saveBriefFromForm();
+      const { text } = await api(`/api/v1/projects/${state.activeProjectId}/flow-agent-manual-prompt`, {
+        method: "POST",
+        body: { brief_id: brief.id }
+      });
+      try {
+        await navigator.clipboard.writeText(text);
+        announce("Prompt dan skema StoryPlan disalin untuk penggunaan manual di Flow.");
+      } catch {
+        document.getElementById("manual-import-panel").hidden = false;
+        const output = document.getElementById("manual-flow-prompt");
+        output.hidden = false;
+        output.value = text;
+        output.select();
+        announce("Salin prompt dan skema dari kotak yang tersedia.");
+      }
+    } catch (err) {
+      showError(err.message);
     }
   });
 
@@ -1047,15 +1495,16 @@
     if (!file) return;
     if (!state.activeProjectId) return showError("Pilih atau buat proyek terlebih dahulu.");
     try {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      let bin = "";
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      const base64 = btoa(bin);
-      await api(`/api/v1/projects/${state.activeProjectId}/assets`, {
+      const query = new URLSearchParams({ filename: file.name, mime: file.type });
+      const response = await fetch(`/api/v1/projects/${state.activeProjectId}/assets?${query}`, {
         method: "POST",
-        body: { filename: file.name, mime: file.type, content_base64: base64 }
+        headers: { "x-flow-token": TOKEN, "content-type": file.type || "application/octet-stream" },
+        body: file
       });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.error?.message || `HTTP ${response.status}`);
+      }
       e.target.value = "";
       await loadCharactersAndAssets();
       announce(`File '${file.name}' berhasil diunggah dan diverifikasi.`);
@@ -1064,33 +1513,71 @@
     }
   });
 
-  document.getElementById("chk-cr-explicit").addEventListener("change", (e) => {
-    document.getElementById("btn-cr-submit").disabled = !e.target.checked;
-  });
-  document.getElementById("btn-cr-cancel").addEventListener("click", () => {
-    document.getElementById("dialog-creative-consent").close();
-  });
-  document.getElementById("btn-cr-submit").addEventListener("click", async () => {
-    try {
+  for (const [checkId, submitId, cancelId, dialogId] of [
+    ["chk-cr-explicit", "btn-cr-submit", "btn-cr-cancel", "dialog-creative-consent"],
+    ["chk-fa-explicit", "btn-fa-send", "btn-fa-cancel", "dialog-flow-agent-consent"]
+  ]) {
+    const dialog = document.getElementById(dialogId);
+    const button = document.getElementById(submitId);
+    const check = document.getElementById(checkId);
+    check.addEventListener("change", () => { button.disabled = !check.checked; });
+    document.getElementById(cancelId).addEventListener("click", () => dialog.close());
+    button.addEventListener("click", async () => {
       const run = state.pendingCreativeRun;
-      const nonceRes = await api("/api/v1/ui-nonces", { method: "POST", body: { purpose: "creative_consent", entity_id: run.id } });
-      const res = await api(`/api/v1/creative-runs/${run.id}/confirm`, {
-        method: "POST",
-        body: { request_hash: run.request_hash, confirm: true, consent_nonce: nonceRes.nonce }
-      });
-      document.getElementById("dialog-creative-consent").close();
-      if (res.proposal) {
-        state.latestProposal = res.proposal;
-        renderProposalTabs();
-        announce(`Proposal dari ${run.provider} selesai divalidasi (${res.proposal.status}).`);
-      } else {
-        showError(`Provider ${run.provider} berakhir pada status ${res.run?.state || "FAILED"}. Cek Log Diagnostik di Pengaturan.`);
+      if (!run || !check.checked) return;
+      button.disabled = true;
+      check.disabled = true;
+      try {
+        const nonce = await api("/api/v1/ui-nonces", { method: "POST", body: { purpose: "creative_consent", entity_id: run.id } });
+        const result = await api(`/api/v1/creative-runs/${run.id}/confirm`, {
+          method: "POST",
+          body: { request_hash: run.request_hash, confirm: true, consent_nonce: nonce.nonce }
+        });
+        dialog.close();
+        if (result.proposal) {
+          showProposal(result.proposal);
+          announce(`Proposal dari ${run.provider} · ${result.proposal.status}.`);
+        } else {
+          await refreshHealthAndProjects();
+          showError(result.reasonCode || result.error || `Provider berakhir pada status ${result.run?.state}.`);
+        }
+      } catch (err) {
+        dialog.close();
+        showError(err.message);
+      } finally {
+        check.disabled = false;
+      }
+    });
+  }
+
+  async function start() {
+    await refreshHealthAndProjects();
+    const params = new URLSearchParams(location.search);
+    try {
+      const renderId = params.get("review_plan");
+      const creativeId = params.get("review_creative_run");
+      if (renderId) {
+        const result = await api(`/api/v1/render-plans/${encodeURIComponent(renderId)}`);
+        activateProject(result.plan.project_id);
+        renderProjectSwitcher();
+        switchView("board");
+        showRenderPlan(result);
+      } else if (creativeId) {
+        const result = await api(`/api/v1/creative-runs/${encodeURIComponent(creativeId)}`);
+        activateProject(result.run.project_id);
+        renderProjectSwitcher();
+        switchView("story");
+        showCreativeConsent(result);
       }
     } catch (err) {
-      document.getElementById("dialog-creative-consent").close();
-      showError(`Gagal menjalankan provider: ${err.message}`);
+      showError(err.message);
     }
-  });
+  }
 
-  refreshHealthAndProjects();
+  start();
+  setInterval(() => {
+    if (state.currentView === "queue" && document.visibilityState === "visible") {
+      loadQueue().catch((err) => showError(err.message));
+    }
+  }, 4000);
 })();

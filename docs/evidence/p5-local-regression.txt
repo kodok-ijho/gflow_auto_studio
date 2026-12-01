@@ -1,0 +1,14 @@
+=== Gate G5 (P5) | Mode: mock | Status: PASS ===
+Date UTC: 2026-12-01T00:22:48.989Z
+Paid Invocations: 0
+
+UC ID     | Status  | Duration(ms) | Summary
+----------|---------|--------------|--------
+UC-P5-01  | PASS    | 3341         | 1 check(s) passed
+UC-P5-02  | PASS    | 2419         | 1 check(s) passed
+UC-P5-03  | PASS    | 840          | 1 check(s) passed
+UC-P5-04  | PASS    | 521          | 1 check(s) passed
+UC-P5-05  | PASS    | 1            | 1 check(s) passed
+UC-P5-06  | PASS    | 0            | 1 check(s) passed
+UC-P5-07  | PASS    | 0            | 1 check(s) passed
+UC-P5-08  | PASS    | 930          | 1 check(s) passed

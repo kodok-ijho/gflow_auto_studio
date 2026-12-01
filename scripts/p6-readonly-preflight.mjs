@@ -51,7 +51,7 @@ function checkG5Pass() {
 
 function hasGuiBrowser() {
   const hasDisplay = Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
-  const candidates = ["google-chrome", "chromium", "chromium-browser", "firefox"];
+  const candidates = ["google-chrome", "chromium", "chromium-browser"];
   let foundBrowser = null;
   for (const bin of candidates) {
     const r = runReadOnly("which", [bin]);
@@ -88,7 +88,7 @@ async function main() {
     },
     gflow_bin: gflowBin || null,
     gflow_version: null,
-    gflow_profiles_raw: null
+    gflow_profiles: null
   };
 
   if (!g5Pass) {
@@ -99,14 +99,17 @@ async function main() {
   // Probe gflow binary version & local profile list (strictly local read-only, telemetry disabled)
   let versionOk = false;
   let hasProfile = false;
+  let verifiedSession = false;
   if (gflowBin && existsSync(gflowBin)) {
     const ver = runReadOnly(gflowBin, ["--version"]);
     diagnostics.gflow_version = ver.stdout || ver.stderr;
-    versionOk = ver.ok && ver.stdout.includes(EXPECTED_GFLOW_VERSION);
+    versionOk = ver.ok && ver.stdout.trim() === `gflow, version ${EXPECTED_GFLOW_VERSION}`;
 
-    const authList = runReadOnly(gflowBin, ["auth", "list"]);
-    diagnostics.gflow_profiles_raw = authList.stdout || authList.stderr;
-    hasProfile = authList.ok && !/No profiles found/i.test(authList.stdout) && authList.stdout.trim().length > 0;
+    if (versionOk) {
+      const listed = runReadOnly(gflowBin, ["auth", "list"]);
+      hasProfile = listed.ok && !/No profiles found/i.test(listed.stdout) && Boolean(listed.stdout.trim());
+      diagnostics.gflow_profiles = hasProfile ? "present" : "none_or_unreadable";
+    }
   }
 
   // UC-P6-01: Live identity/diagnostics
@@ -117,42 +120,48 @@ async function main() {
       summary: `gflow-cli ${EXPECTED_GFLOW_VERSION} not verified (${diagnostics.gflow_version || "missing"}).`
     });
   } else if (!hasProfile) {
-    const envNote = !browserCheck.hasDisplay || !browserCheck.foundBrowser
-      ? "Host has no GUI display/desktop Chrome (Android PRoot headless); run manual `gflow auth login` on a host with a real browser (or Termux-X11 + Chromium)."
-      : "No saved Google Flow profile yet; operator must run manual `GFLOW_CLI_TELEMETRY=0 .venv-gflow/bin/gflow auth login` in browser.";
+    const envNote = browserCheck.hasDisplay && browserCheck.foundBrowser
+      ? "Operator login through the browser is required."
+      : "Open a real desktop browser session for operator login.";
     results.push({
       ucId: "UC-P6-01",
       status: "BLOCKED",
       summary: `gflow ${EXPECTED_GFLOW_VERSION} verified, but 0 signed-in Flow profiles. ${envNote}`
     });
   } else {
-    const statusProbe = runReadOnly(gflowBin, ["auth", "status"]);
+    const profile = process.env.GFLOW_PREFLIGHT_PROFILE?.trim();
+    const statusProbe = profile ? runReadOnly(gflowBin, ["auth", "status", "--profile", profile]) : null;
+    verifiedSession = statusProbe?.ok === true;
     const doctorProbe = runReadOnly(gflowBin, ["doctor", "--json"]);
     diagnostics.auth_status = statusProbe;
     diagnostics.doctor = doctorProbe;
     results.push({
       ucId: "UC-P6-01",
-      status: statusProbe.ok ? "PASS" : "BLOCKED",
-      summary: statusProbe.ok ? "gflow 0.108.0 + active profile verified read-only (0 paid calls)." : `Profile check needs manual re-login: ${statusProbe.stderr || statusProbe.stdout}`
+      status: "BLOCKED",
+      summary: verifiedSession
+        ? "CLI session is authenticated. Studio still needs verified Google identity and Flow project binding."
+        : "Select the operator profile with GFLOW_PREFLIGHT_PROFILE and verify its browser session."
     });
   }
 
   // UC-P6-02: Live capability and quote (read-only balance/models)
-  if (!hasProfile) {
+  if (!verifiedSession) {
     results.push({
       ucId: "UC-P6-02",
       status: "BLOCKED",
       summary: "Requires verified signed-in Flow profile from UC-P6-01 before read-only credits/model capability probe (0 paid calls)."
     });
   } else {
-    const creditsProbe = runReadOnly(gflowBin, ["credits", "list"]);
-    const modelsProbe = runReadOnly(gflowBin, ["models"]);
+    const creditsProbe = runReadOnly(gflowBin, ["credits", "user", "--profile", process.env.GFLOW_PREFLIGHT_PROFILE.trim(), "--json"], { GFLOW_CLI_WIRE_READS: "0" });
+    const modelsProbe = runReadOnly(gflowBin, ["models", "--json"]);
     diagnostics.credits = creditsProbe;
     diagnostics.models = modelsProbe;
     results.push({
       ucId: "UC-P6-02",
-      status: creditsProbe.ok && modelsProbe.ok ? "PASS" : "BLOCKED",
-      summary: creditsProbe.ok && modelsProbe.ok ? "Read-only credits & model catalog observed (0 paid calls)." : "Could not read live balance/models cleanly; keep live disabled."
+      status: "BLOCKED",
+      summary: creditsProbe.ok && modelsProbe.ok
+        ? "Observed balance and model catalog. An exact verified pre-submit quote for this binding and operation is still required."
+        : "Read-only balance or model catalog could not be verified."
     });
   }
 

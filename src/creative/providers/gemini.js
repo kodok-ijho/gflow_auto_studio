@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
 import { DomainError } from "../../domain/errors.js";
-import { canonicalizeJson } from "../canonical-json.js";
+import { canonicalizeJson, strictParseJsonObject } from "../canonical-json.js";
 import { redactSensitive } from "../../infrastructure/redact.js";
 
-function buildPromptText({ brief, priorPlan, section, lockedFields, instructions }) {
+const STORY_PLAN_SCHEMA = JSON.parse(readFileSync(new URL("../../../contracts/story-plan.schema.json", import.meta.url), "utf8"));
+
+function buildPromptText({ brief, priorPlan, section, targetShotId, lockedFields, instructions }) {
   const header = [
     "You are a text-only film planning assistant for AI Video Studio.",
     "Return strictly ONE valid JSON object matching StoryPlan schema_version 1.",
@@ -12,8 +15,10 @@ function buildPromptText({ brief, priorPlan, section, lockedFields, instructions
   ].join(" ");
   const payload = canonicalizeJson({
     schema_version: 1,
+    story_plan_schema: STORY_PLAN_SCHEMA,
     brief,
     ...(section ? { target_section: section } : {}),
+    ...(targetShotId ? { target_shot_id: targetShotId } : {}),
     ...(lockedFields?.length ? { locked_fields: lockedFields } : {}),
     ...(instructions ? { instructions } : {}),
     ...(priorPlan ? { prior_plan: priorPlan } : {})
@@ -21,17 +26,11 @@ function buildPromptText({ brief, priorPlan, section, lockedFields, instructions
   return `${header}\n\nDATA_JSON:\n${payload}`;
 }
 
-function parseJsonStrict(text) {
-  const trimmed = String(text || "").trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
-  return JSON.parse(candidate);
-}
-
 export function createGeminiCreativeAdapter({
   env = process.env,
   clientFactory = null,
   logger = null,
+  enabled = true,
   models = ["gemini-2.5-flash", "gemini-2.5-pro"]
 } = {}) {
   return {
@@ -40,14 +39,20 @@ export function createGeminiCreativeAdapter({
     requiresRemoteConsent: true,
     isLocal: false,
     isFlowAgent: false,
+    enabled,
 
-    async generate({ brief, priorPlan = null, section = null, lockedFields = [], instructions = "", model, maxInputTokens = 16000, maxOutputTokens = 8000, now }) {
+    previewRequest(request) {
+      return { text: buildPromptText(request) };
+    },
+
+    async generate({ brief, priorPlan = null, section = null, targetShotId = null, lockedFields = [], instructions = "", model, maxInputTokens = 16000, maxOutputTokens = 8000, now }) {
+      if (!enabled) throw new DomainError("PROVIDER_DISABLED", "Cloud planning is disabled in mock mode.", 422);
       const apiKey = (env.GEMINI_API_KEY || env.GOOGLE_API_KEY || "").trim();
       if (!apiKey && !clientFactory) {
         throw new DomainError("PROVIDER_UNCONFIGURED", "GEMINI_API_KEY is not configured in operator environment.", 422);
       }
 
-      const promptText = buildPromptText({ brief, priorPlan, section, lockedFields, instructions });
+      const { text: promptText } = this.previewRequest({ brief, priorPlan, section, targetShotId, lockedFields, instructions });
       const estInputTokens = Math.ceil(promptText.length / 4);
       if (estInputTokens > maxInputTokens) {
         throw new DomainError("LOCAL_INPUT_LIMIT_EXCEEDED", `Estimated input tokens (${estInputTokens}) exceeds cap (${maxInputTokens}).`, 422);
@@ -81,7 +86,7 @@ export function createGeminiCreativeAdapter({
         });
 
         const text = typeof resp?.text === "function" ? resp.text() : (resp?.text || resp?.candidates?.[0]?.content?.parts?.[0]?.text || "");
-        const rawStructuredJson = parseJsonStrict(text);
+        const rawStructuredJson = strictParseJsonObject(text);
         const meta = resp?.usageMetadata || {};
         const usage = {
           status: meta.promptTokenCount !== undefined ? "reported" : "estimated",

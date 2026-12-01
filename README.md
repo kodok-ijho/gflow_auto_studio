@@ -2,7 +2,7 @@
 
 **Baseline v1.3 · 29 November 2026 · Documentation-first**
 
-Blueprint aplikasi produksi video AI berbasis Google Flow untuk pengguna individual dan AI coding agents. Aplikasi difork dari Flow Studio (bakhtiarrifai), mengintegrasikan gflow-cli (ffroliva) sebagai engine utama, serta mempertahankan kemampuan native Flow Studio sebagai engine alternatif yang dipilih secara sadar. Bukan aplikasi yang sudah selesai atau integrasi resmi Google.
+Aplikasi produksi video AI lokal untuk pengguna individual dan AI coding agents. Mode mock tersedia untuk alur brief hingga ekspor MP4. Aplikasi difork dari Flow Studio (bakhtiarrifai), mengintegrasikan gflow-cli (ffroliva) sebagai engine utama, serta mempertahankan kemampuan native Flow Studio sebagai engine alternatif yang dipilih secara sadar. Bukan aplikasi yang sudah selesai atau integrasi resmi Google.
 
 ## Product vision
 Satu workspace lokal dari prompt ide awal hingga video final. Google Flow Agent adalah creative planner live yang diprioritaskan setelah lolos gate keamanan dan verifikasi, bukan engine render. AI Story Studio adalah fitur wajib v1: menghasilkan proposal cerita, karakter, environment, storyboard dan prompt/production plan, lalu review dan apply. Workspace mengelola naskah, karakter, storyboard, still, video, native extend, audio, subtitle, review, dan export MP4. Pengguna tetap mengendalikan kredit Google Flow. Produk mempermudah produksi video seperti iklan, edukasi, video tugas sekolah, dan konten pendek.
@@ -17,7 +17,24 @@ Satu workspace lokal dari prompt ide awal hingga video final. Google Flow Agent 
 - Native Extend dan last-frame chaining adalah mode berbeda. Dukungan bergantung akun, model, frontend, dan versi engine. Jangan menjanjikan multi-extend sebelum pengujian.
 - Tidak ada paid test otomatis. Default mock mode, tidak meminta password/OTP/token di aplikasi.
 - Data persisten lokal, SQLite sebagai metadata authority, aset original di filesystem; storyboard JSON merupakan format interoperabilitas, bukan database kedua.
-- Repo target: https://github.com/kodok-ijho/gflow_auto_studio. Documents-first; belum ada aplikasi, credential, live test, atau deployment. Import basis upstream pada P0 tanpa menghapus docs dan pertahankan atribusi/lisensi.
+- Repo target: https://github.com/kodok-ijho/gflow_auto_studio. Sumber upstream, dokumentasi, dan atribusi dipelihara bersama. Status verifikasi implementasi ada di [TEST-REPORT](docs/TEST-REPORT.md).
+
+## Jalankan secara lokal
+
+Siapkan Node.js 22 atau lebih baru serta FFmpeg dan ffprobe. Mode mock dapat digunakan tanpa akun Google.
+
+```sh
+npm ci
+npm run studio
+```
+
+Buka alamat yang dicetak launcher, biasanya `http://127.0.0.1:8765`. Pilih **Buat Proyek Demo Mock** atau mulai dari **AI Story Studio**. Setelah render mock, tinjau dan pilih take, lalu buka **Export**. FFmpeg menghasilkan media sintetis yang bisa diputar. Proyek dan aset tersimpan di `STUDIO_HOME` atau `~/.ai-video-studio`.
+
+Klip MP4 yang diunduh dari Google Flow dapat diunggah melalui **Karakter & Media**, lalu ditambahkan sebagai take dari Shot Inspector. Untuk perencanaan Flow Agent manual, salin prompt dengan skema dari Story Studio dan impor hasil StoryPlan JSON. Kedua alur tercatat sebagai pekerjaan lokal.
+
+`npm start` menjalankan MCP stdio dengan tool `studio_*` pada runtime yang juga dipakai panel. Edit melalui MCP memerlukan daftar ID proyek yang diizinkan di `STUDIO_MCP_EDIT_PROJECTS` pada proses server. Render dan query eksternal memerlukan tinjauan operator di panel. [Kontrak REST/MCP](docs/API-MCP.md)
+
+Status integrasi Google Flow live tercatat di [laporan G6A](docs/phase-reports/P6A.md). Fitur render live dan pengiriman otomatis Flow Agent tetap dinonaktifkan sampai bukti per provider dan mode terpenuhi.
 
 ## Dokumen
 | File | Isi |
@@ -57,7 +74,7 @@ Satu workspace lokal dari prompt ide awal hingga video final. Google Flow Agent 
 | [VALIDATION.md](VALIDATION.md) | Hasil pemeriksaan paket dan batasan |
 
 ## Handoff
-1. Gunakan repo target gflow_auto_studio. Import source upstream ke target di P0 tanpa reset/overwrite docs. README upstream dapat dipertahankan menjadi UPSTREAM-README.md.
+1. Gunakan checkout gflow_auto_studio dan pertahankan atribusi upstream di UPSTREAM-README.md dan THIRD-PARTY-NOTICES.md.
 2. Baca AGENTS.md, PRD, AI-STORY-STUDIO, FLOW-AGENT-INTEGRATION, DECISIONS-SOURCES, SYSTEM-DESIGN, ENGINE-INTEGRATION dan ROADMAP.
 3. Jalankan fase P0 discovery dan mock contract sebelum coding fitur berbayar. Pertahankan fitur yang existing dan jalankan baseline test.
 4. Implementasikan urutan roadmap, jalankan seluruh mandatory use case per PHASE-EXIT-TESTS.md, simpan phase report; hanya lanjut jika gate PASS. Persiapkan manual smoke checklist.

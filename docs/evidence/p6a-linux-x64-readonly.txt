@@ -1,0 +1,13 @@
+=== Gate G6A (P6 Read-Only Preflight) | Mode: LIVE_READ_ONLY | Status: BLOCKED ===
+Date UTC: 2026-12-01T00:17:35.996Z
+Paid Invocations: 0 | Flow Agent Text Queries Sent: 0
+Host: linux/x64 | Node v24.22.3 | Display: false | Desktop Browser: /usr/bin/chromium
+gflow-cli: gflow, version 0.108.0 | Profiles: none
+
+UC ID     | Status  | Summary
+----------|---------|--------
+UC-P6-01  | BLOCKED | gflow 0.108.0 verified, but 0 signed-in Flow profiles. Open a real desktop browser session for operator login.
+UC-P6-02  | BLOCKED | Requires verified signed-in Flow profile from UC-P6-01 before read-only credits/model capability probe (0 paid calls).
+UC-P6-03  | PASS    | Disabled live engine fails closed (0 submits, 0 billing) while mock studio remains fully usable.
+UC-P6-07  | PASS    | Non-Flow creative readiness verified with Google Flow disconnected: unconfigured cloud keys cleanly disabled, mock & MCP handoff ready, 0 external calls, 0 secret leaks.
+UC-P6-09  | BLOCKED | Flow Agent remains fail-closed (MOCK, STUDIO_ENABLE_FLOW_AGENT=false). Requires manual browser login, dedicated Flow project/session selection, verified Always policy, and UI no-media guard.

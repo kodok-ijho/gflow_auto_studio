@@ -116,15 +116,16 @@ function buildPlanFromBrief(brief) {
   };
 }
 
-function applyScopedMockRefine(priorPlan, { section, lockedFields = [], instructions = "" }) {
+function applyScopedMockRefine(priorPlan, { section, targetShotId, lockedFields = [], instructions = "" }) {
   const next = JSON.parse(JSON.stringify(priorPlan));
   const locked = new Set(lockedFields);
   const note = (instructions && instructions.trim()) || "refined";
 
   if (!section || section === "storyboard" || section === "production") {
-    if (!locked.has("scenes") && next.scenes?.[0]?.shots?.[0]) {
-      next.scenes[0].shots[0].title = `${next.scenes[0].shots[0].title} (${note.slice(0, 24)})`;
-    }
+    const shot = targetShotId
+      ? next.scenes?.flatMap((scene) => scene.shots).find((item) => item.id === targetShotId)
+      : next.scenes?.[0]?.shots?.[0];
+    if (!locked.has("scenes") && shot) shot.title = `${shot.title} (${note.slice(0, 24)})`;
   } else if (section === "story") {
     if (!locked.has("synopsis")) {
       next.synopsis = `${next.synopsis} [${note.slice(0, 40)}]`;
@@ -149,9 +150,9 @@ export function createMockCreativeAdapter() {
     isLocal: true,
     isFlowAgent: false,
 
-    async generate({ brief, priorPlan = null, section = null, lockedFields = [], instructions = "", now }) {
+    async generate({ brief, priorPlan = null, section = null, targetShotId = null, lockedFields = [], instructions = "", now }) {
       const plan = priorPlan
-        ? applyScopedMockRefine(priorPlan, { section, lockedFields, instructions })
+        ? applyScopedMockRefine(priorPlan, { section, targetShotId, lockedFields, instructions })
         : buildPlanFromBrief(brief);
 
       return {

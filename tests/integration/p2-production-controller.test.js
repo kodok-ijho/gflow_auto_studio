@@ -196,6 +196,10 @@ test("UC-P2-04 & UC-P2-05 & UC-P2-06: shared account lease contention, crash dur
       () => acquireAccountLease(db, { accountId: "acc-1", ownerId: "worker-B", now }),
       /LEASE_BUSY/i
     );
+    assert.throws(
+      () => acquireAccountLease(db, { accountId: "acc-1", ownerId: "worker-A", now }),
+      /LEASE_BUSY/i
+    );
     releaseAccountLease(db, { accountId: "acc-1", ownerId: "worker-A", epoch: leaseA.epoch });
 
     // 2. Cancel QUEUED -> CANCELED_SAFE & releases reserve

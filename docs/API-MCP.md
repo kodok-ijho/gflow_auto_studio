@@ -23,6 +23,7 @@ All routes loopback only and authenticated. Same Controller for web and MCP, no 
 | PATCH /characters/{id} | update with If-Match; increment version | scoped, old snapshot retained |
 | POST /projects/{id}/bindings | account/profile/project binding verified | no secret |
 | POST /render-plans | snapshot by shot_revision, binding, mode | prepare only; response quote/caps/hash |
+| GET /render-plans/{id} | exact snapshot and quote for the operator review link | no spend |
 | POST /render-plans/{id}/approve | hash, cap, expiry and explicit confirmation | UI user only; consumes and enqueues atomically |
 | POST /render-plans/batch-approve | exact plan IDs/hashes + child caps + total cap | only fully prepared; UI only |
 | GET /jobs?project_id=&status= | list paginated | project scoped |
@@ -30,9 +31,10 @@ All routes loopback only and authenticated. Same Controller for web and MCP, no 
 | POST /jobs/{id}/cancel | local safe cancel or abandon | no server cancel guarantee |
 | POST /jobs/{id}/reconcile | read-only evidence query, no generation | unresolved stays UNKNOWN |
 | POST /jobs/{id}/recover-download | if confirmed output exists | no paid generation |
-| POST /takes/{id}/select | shot version, explicit selection | no spend |
+| POST /shots/{id}/import-take | associate existing project MP4 with current shot revision | local only, same-project validated, still requires take selection |
+| POST /takes/{id}/select or /takes/{id}/unselect | shot version, explicit selection | no spend |
 | PATCH /takes/{id}/review | state and note | non-destructive |
-| GET/POST /projects/{id}/timelines | create version | selected source IDs frozen |
+| GET/POST /projects/{id}/timelines | create version from take IDs, optional trims and audio clips | UI passes `selected_only: true` to verify active selection |
 | POST /timelines/{id}/export | preset/source manifest | local job |
 | GET /exports/{id} | status/asset/download | local |
 | GET /projects/{id}/ledger | reserved, charged, unknown, event list | audit |
@@ -74,7 +76,7 @@ Prefix `studio_`, schemas strict, no arbitrary file paths. Agent can list projec
 | studio_list_assets | project_id, kind | scoped assets |
 | studio_select_take | shot_id, take_id, expected_version | selection (authorized edit) |
 | studio_export | timeline_id, preset | local job |
-Agent default read-only; opt-in planning/edit mode restricted to chosen projects. No MCP tool named approve/spend; a human reviews local UI and enqueues. No registration of raw extended gflow paid MCP endpoints. Resources: studio://project/{id}/board and studio://capabilities (safe metadata). Agents receive clear blocked reason/approval needed; cannot invoke private browser routes. MCP request processing shares queue and same auth context, no new browser or direct exec generic tool.
+The `npm start` stdio entry point uses the same runtime as the local panel. The operator enables scoped edits using `STUDIO_MCP_EDIT_PROJECTS` on the server. Agents can prepare review links in default mode. No MCP tool named approve/spend; a human reviews local UI and enqueues. No registration of raw extended gflow paid MCP endpoints. Resources: studio://project/{id}/board and studio://capabilities (safe metadata). Agents receive clear blocked reason/approval needed; cannot invoke private browser routes. MCP request processing shares queue and same auth context, no new browser or direct exec generic tool.
 
 ## 4. API contract tests
 Validate malformed payload, oversized upload, project cross-link, idempotency replay, conflict, unknown capability, expired quote, unauthorized approval, engine mismatch, event order, closed socket restart, multipart path traversal, Range restrictions. REST and MCP parity tests call same controller mocks.
