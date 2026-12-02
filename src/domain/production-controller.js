@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { extname, join } from "node:path";
 import { sha256Canonical } from "../creative/canonical-json.js";
 import { DomainError, nowIso, withTransaction } from "./errors.js";
 import { ingestAssetBuffer, resolveWorkspacePath } from "./assets.js";
@@ -89,6 +89,41 @@ function validateModeInputs({ operation, inputs = [], source = null, binding }) 
   }
 }
 
+const GFLOW_IMAGE_OPERATIONS = new Set(["i2v", "r2v"]);
+
+function pinGflowImages(db, projectId, inputs) {
+  return inputs.map(({ role, assetId }) => {
+    const asset = db.prepare("SELECT project_id, kind, sha256, archived_at FROM assets WHERE id = ?").get(assetId);
+    if (!asset || asset.project_id !== projectId || asset.kind !== "image" || asset.archived_at) {
+      throw new DomainError("INVALID_INPUT", "Google Flow references must be active images from this project.", 422);
+    }
+    return { role, assetId, sha256: asset.sha256 };
+  });
+}
+
+export function stageGflowImages(db, { workspaceRoot, projectId, inputs, stagingDir }) {
+  if (realpathSync(stagingDir) !== stagingDir) {
+    throw new DomainError("REFERENCE_CHANGED", "Google Flow reference staging path is not canonical.", 409);
+  }
+  return inputs.map(({ role, assetId, sha256 }, index) => {
+    const asset = db.prepare("SELECT project_id, kind, sha256, relative_path, archived_at FROM assets WHERE id = ?").get(assetId);
+    if (!asset || asset.project_id !== projectId || asset.kind !== "image" || asset.archived_at || !sha256 || asset.sha256 !== sha256) {
+      throw new DomainError("REFERENCE_CHANGED", "An approved Google Flow reference is no longer available.", 409);
+    }
+    const source = resolveWorkspacePath(workspaceRoot, asset.relative_path);
+    if (realpathSync(source) !== source) {
+      throw new DomainError("REFERENCE_CHANGED", "Google Flow reference source path is not canonical.", 409);
+    }
+    const bytes = readFileSync(source);
+    if (createHash("sha256").update(bytes).digest("hex") !== sha256) {
+      throw new DomainError("REFERENCE_CHANGED", "An approved Google Flow reference changed on disk.", 409);
+    }
+    const path = join(stagingDir, `reference-${index}${extname(source)}`);
+    writeFileSync(path, bytes, { flag: "wx", mode: 0o600 });
+    return { role, path };
+  });
+}
+
 export async function prepareRenderPlan(
   db,
   {
@@ -153,6 +188,18 @@ export async function prepareRenderPlan(
   }
 
   validateModeInputs({ operation, inputs, source, binding });
+  if (binding.engine === "gflow" && GFLOW_IMAGE_OPERATIONS.has(operation)) {
+    const roles = inputs.map((input) => input.role);
+    const validRoles = operation === "i2v"
+      ? roles.filter((role) => role === "first_frame").length === 1 &&
+        roles.filter((role) => role === "last_frame").length <= 1 &&
+        roles.every((role) => role === "first_frame" || role === "last_frame")
+      : roles.length > 0 && roles.every((role) => ["character", "background", "prop", "style"].includes(role));
+    if (!validRoles) {
+      throw new DomainError("INVALID_INPUT", "Google Flow render requires the correct image references for this mode.", 422);
+    }
+    inputs = pinGflowImages(db, projectId, inputs);
+  }
 
   const caps = await router.capabilities(binding);
   const modeCap = caps.modes.find((m) => m.operation === operation);
@@ -418,8 +465,17 @@ export async function executeQueuedJob(
     const disc = await adapter.discover();
     if (!disc.ready) return failBeforeSubmit("CAPABILITY_CHANGED");
     if (approval.expires_at <= clock()) return failBeforeSubmit("APPROVAL_EXPIRED");
-    const stagingDir = join(workspaceRoot, "projects", job.project_id, "staging", jobId);
+    const stagingDir = resolveWorkspacePath(workspaceRoot, join("projects", job.project_id, "staging", jobId));
     mkdirSync(stagingDir, { recursive: true });
+
+    let referenceFiles;
+    if (binding.engine === "gflow" && GFLOW_IMAGE_OPERATIONS.has(snapshot.operation)) {
+      try {
+        referenceFiles = stageGflowImages(db, { workspaceRoot, projectId: job.project_id, inputs: snapshot.inputs, stagingDir });
+      } catch {
+        return failBeforeSubmit("REFERENCE_CHANGED");
+      }
+    }
 
     // A cancel or an expired lease during asynchronous preflight must prevent submission.
     const nextAttemptId = randomUUID();
@@ -440,7 +496,7 @@ export async function executeQueuedJob(
     }
 
     const result = await adapter.execute(
-      snapshot,
+      { ...snapshot, referenceFiles },
       {
         jobId,
         attemptId,

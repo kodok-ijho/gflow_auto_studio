@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { accessSync, constants, mkdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { promisify } from "node:util";
 import { sha256Canonical } from "../creative/canonical-json.js";
 import { redactSensitive } from "../infrastructure/redact.js";
@@ -12,10 +12,11 @@ const execFileAsync = promisify(execFile);
 const CAP_GUARDED_OPS = new Set(["t2v", "i2v", "r2v", "native_extend", "v2v_edit"]);
 const ALL_OPS = ["t2i", "i2i", "t2v", "i2v", "r2v", "native_extend", "frame_chain", "v2v_edit", "upscale"];
 
-function buildArgvForOperation(snapshot, authorization) {
+export function buildArgvForOperation(snapshot, authorization) {
   if (!CAP_GUARDED_OPS.has(snapshot.operation)) {
     throw new Error(`CAPABILITY_UNSUPPORTED: operation '${snapshot.operation}' lacks verified --max-credits cap guard in gflow 0.108.0.`);
   }
+  const needsReferences = snapshot.operation === "i2v" || snapshot.operation === "r2v";
   const base = [];
   if (snapshot.operation === "native_extend") {
     if (!snapshot.source?.externalMediaId) {
@@ -28,7 +29,46 @@ function buildArgvForOperation(snapshot, authorization) {
     }
     base.push("video", "edit", snapshot.source.externalMediaId, snapshot.prompt);
   } else {
-    base.push("video", snapshot.operation, snapshot.prompt);
+    base.push("video", snapshot.operation);
+    if (!needsReferences) base.push(snapshot.prompt);
+  }
+
+  if (needsReferences) {
+    const files = snapshot.referenceFiles ?? [];
+    const approved = snapshot.inputs ?? [];
+    if (!files.length || files.length !== approved.length ||
+        files.some((file, index) => !file.path || !isAbsolute(file.path) || file.role !== approved[index].role)) {
+      throw new Error("INVALID_INPUT: Google Flow requires the approved image references.");
+    }
+    if (snapshot.operation === "i2v") {
+      const first = files.filter((file) => file.role === "first_frame");
+      const last = files.filter((file) => file.role === "last_frame");
+      if (first.length !== 1 || last.length > 1 || first.length + last.length !== files.length) {
+        throw new Error("INVALID_INPUT: Google Flow I2V requires one first frame and optionally one last frame.");
+      }
+      base.push("--initial-frame", first[0].path);
+      if (last.length) base.push("--end-frame", last[0].path);
+    } else {
+      const ingredients = new Set(["character", "background", "prop", "style"]);
+      if (files.some((file) => !ingredients.has(file.role))) {
+        throw new Error("INVALID_INPUT: Google Flow R2V requires image ingredients.");
+      }
+      for (const file of files) base.push("--ref", file.path);
+    }
+    if (snapshot.model) base.push("--model", snapshot.model);
+    if (snapshot.targetDurationMs !== undefined) {
+      const seconds = snapshot.targetDurationMs / 1000;
+      if (!Number.isInteger(seconds) || seconds < 3 || seconds > 15) {
+        throw new Error("INVALID_INPUT: Google Flow requires a whole-second duration between 3 and 15 seconds.");
+      }
+      base.push("--duration", String(seconds));
+    }
+    if (snapshot.count !== undefined) {
+      if (!Number.isInteger(snapshot.count) || snapshot.count < 1 || snapshot.count > 4) {
+        throw new Error("INVALID_INPUT: Google Flow video count must be 1–4.");
+      }
+      base.push("--count", String(snapshot.count));
+    }
   }
 
   base.push(
@@ -38,6 +78,7 @@ function buildArgvForOperation(snapshot, authorization) {
     "--json"
   );
   if (snapshot.aspect) base.push("--aspect", snapshot.aspect);
+  if (needsReferences) base.push("--", snapshot.prompt);
   return base;
 }
 
